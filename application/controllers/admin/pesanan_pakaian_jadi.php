@@ -18,11 +18,9 @@ class Pesanan_pakaian_jadi extends CI_Controller {
     public function index()
     {
         $data = $this->admin_data();
-
         $data['page_title'] = 'Pesanan Pakaian Jadi';
         $data['page_subtitle'] = 'Kelola pesanan pakaian jadi dari customer Lavéra.';
         $data['pesanan'] = $this->pesanan_pakaian_jadi_model->get_all();
-
         $this->load->view('admin/layouts/header');
         $this->load->view('admin/layouts/sidebar');
         $this->load->view('admin/layouts/topbar', $data);

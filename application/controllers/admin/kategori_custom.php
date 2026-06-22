@@ -18,11 +18,9 @@ class kategori_custom extends CI_Controller {
     public function index()
     {
         $data = $this->admin_data();
-
         $data['page_title'] = 'Kategori Custom';
         $data['page_subtitle'] = 'Kelola kategori custom outfit yang tersedia di Lavéra.';
         $data['custom'] = $this->kategori_custom_model->get_all();
-
         $this->load->view('admin/layouts/header');
         $this->load->view('admin/layouts/sidebar');
         $this->load->view('admin/layouts/topbar', $data);

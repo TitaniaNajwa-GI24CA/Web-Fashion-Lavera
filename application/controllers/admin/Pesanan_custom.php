@@ -18,11 +18,9 @@ class Pesanan_custom extends CI_Controller {
     public function index()
     {
         $data = $this->admin_data();
-
         $data['page_title'] = 'Pesanan Custom';
         $data['page_subtitle'] = 'Kelola pesanan custom outfit dari customer Lavéra.';
         $data['pesanan'] = $this->Pesanan_custom_model->get_all();
-
         $this->load->view('admin/layouts/header');
         $this->load->view('admin/layouts/sidebar');
         $this->load->view('admin/layouts/topbar', $data);
