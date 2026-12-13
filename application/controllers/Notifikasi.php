@@ -20,7 +20,8 @@ class Notifikasi extends CI_Controller {
 
         $id_user = $this->session->userdata('id_user');
 
-        $customer = $this->Notifikasi_model->get_customer_by_user($id_user);
+        $customer = $this->Notifikasi_model
+            ->get_customer_by_user($id_user);
 
         if(!$customer){
             show_404();
@@ -33,8 +34,8 @@ class Notifikasi extends CI_Controller {
     {
         $customer = $this->get_customer();
 
-        $data['notifikasi'] =
-            $this->Notifikasi_model->get_all_customer($customer->id_customer);
+        $data['notifikasi'] = $this->Notifikasi_model
+            ->get_all_customer($customer->id_customer);
 
         $this->load->view('customer/notifikasi', $data);
     }
@@ -43,21 +44,82 @@ class Notifikasi extends CI_Controller {
     {
         $customer = $this->get_customer();
 
-        $data['notif'] =
-            $this->Notifikasi_model->get_detail_customer(
+        $notif = $this->Notifikasi_model
+            ->get_detail_customer(
                 $id_notifikasi,
                 $customer->id_customer
             );
 
-        if(!$data['notif']){
+        if(!$notif){
             show_404();
         }
 
+        // Mengubah status notifikasi menjadi dibaca
         $this->Notifikasi_model->mark_as_read(
             $id_notifikasi,
             $customer->id_customer
         );
 
-        $this->load->view('customer/notifikasi_detail', $data);
+        $notif->status_baca = 'dibaca';
+
+        // KONFIRMASI REQUEST CUSTOM
+        if($notif->jenis_notifikasi == 'konfirmasi_request'){
+
+            if(!empty($notif->id_request)){
+
+                $pesanan = $this->Notifikasi_model
+                    ->get_pesanan_by_request(
+                        $notif->id_request,
+                        $customer->id_customer
+                    );
+
+                if($pesanan){
+                    redirect(
+                        'pesanan/download_invoice_dp/'.$pesanan->id_pesanan
+                    );
+                }
+            }
+
+            $data['notif'] = $notif;
+
+            $this->load->view(
+                'customer/notifikasi_detail',
+                $data
+            );
+
+            return;
+        }
+
+        // PEMBAYARAN UANG MUKA BERHASIL
+        if(
+            $notif->jenis_notifikasi == 'dp_berhasil' &&
+            $notif->jenis_pembayaran == 'uang_muka_custom' &&
+            $notif->status_pembayaran == 'berhasil' &&
+            !empty($notif->id_pesanan)
+        ){
+            redirect(
+                'pesanan/kwitansi_dp/'.$notif->id_pesanan
+            );
+        }
+
+        // NOTIFIKASI TERKAIT PESANAN DAN PEMBAYARAN
+        if(!empty($notif->id_pesanan)){
+            redirect(
+                'pesanan/detail/'.$notif->id_pesanan
+            );
+        }
+
+        // NOTIFIKASI TERKAIT REQUEST LAINNYA
+        if(!empty($notif->id_request)){
+            redirect('riwayat-pesanan');
+        }
+
+        // HALAMAN CADANGAN NOTIFIKASI
+        $data['notif'] = $notif;
+
+        $this->load->view(
+            'customer/notifikasi_detail',
+            $data
+        );
     }
 }

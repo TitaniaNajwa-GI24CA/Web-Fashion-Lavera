@@ -439,6 +439,66 @@ class pesanan extends CI_Controller {
         );
     }
 
+    public function download_invoice_dp($id_pesanan)
+    {
+        if(
+            $this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') != 'customer'
+        ){
+            redirect('login_customer');
+        }
+
+        $id_user = $this->session->userdata('id_user');
+
+        $data['pesanan'] =
+            $this->pesanan_model
+                ->get_detail_custom($id_pesanan, $id_user);
+
+        if(!$data['pesanan']){
+            show_404();
+        }
+
+        if(empty($data['pesanan']->id_pembayaran_dp)){
+            show_404();
+        }
+
+        $this->load->view('customer/invoice_dp', $data);
+    }
+
+    public function kwitansi_dp($id_pesanan)
+    {
+        if(
+            $this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') != 'customer'
+        ){
+            redirect('login_customer');
+        }
+
+        $id_user = $this->session->userdata('id_user');
+
+        $data['pesanan'] = $this->pesanan_model
+            ->get_detail_custom($id_pesanan, $id_user);
+
+        if(!$data['pesanan']){
+            show_404();
+        }
+
+        // Memastikan pembayaran DP tersedia
+        if(empty($data['pesanan']->id_pembayaran_dp)){
+            show_404();
+        }
+
+        // Kwitansi hanya tersedia jika DP berhasil
+        if($data['pesanan']->status_dp != 'berhasil'){
+            show_404();
+        }
+
+        $this->load->view(
+            'customer/kwitansi_dp',
+            $data
+        );
+    }
+
     public function nota_pakaian_jadi($id_pesanan)
     {
         if($this->session->userdata('login') != TRUE){

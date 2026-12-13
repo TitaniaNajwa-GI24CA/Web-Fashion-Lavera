@@ -91,21 +91,52 @@ class Request_custom extends CI_Controller {
         }
 
         if($request_lama->status_request != $data['status_request']){
+
+            $id_pesanan_notif = NULL;
+            $id_pembayaran_notif = NULL;
+
+            if($data['status_request'] == 'Disetujui'){
+
+                $pesanan_notif = $this->Request_custom_model
+                    ->cek_pesanan_request($id_request);
+
+                if($pesanan_notif){
+
+                    $id_pesanan_notif = $pesanan_notif->id_pesanan;
+
+                    $pembayaran_dp = $this->Request_custom_model
+                        ->get_pembayaran_dp($id_pesanan_notif);
+
+                    if($pembayaran_dp){
+
+                        $id_pembayaran_notif =
+                            $pembayaran_dp->id_pembayaran;
+                    }
+                }
+            }
+
             $this->Request_custom_model->insert_notifikasi([
+
                 'id_customer'      => $request_lama->id_customer,
-                'id_pesanan'       => NULL,
-                'id_pembayaran'    => NULL,
+                'id_pesanan'       => $id_pesanan_notif,
+                'id_pembayaran'    => $id_pembayaran_notif,
                 'id_request'       => $id_request,
                 'target_role'      => 'customer',
                 'jenis_notifikasi' => 'konfirmasi_request',
                 'judul_notifikasi' => 'Konfirmasi Request Custom',
+
                 'pesan_notifikasi' =>
                     'Request custom untuk kategori ' .
                     $request_lama->kategori_custom .
                     ' telah dikonfirmasi admin dengan status ' .
                     $data['status_request'] .
-                    '. Silakan cek detail request custom kamu.',
-                'status_baca'      => 'belum_dibaca'
+                    (
+                        $data['status_request'] == 'Disetujui'
+                        ? '. Silakan cek tagihan uang muka kamu.'
+                        : '. Silakan cek informasi request custom kamu.'
+                    ),
+
+                'status_baca' => 'belum_dibaca'
             ]);
         }
 

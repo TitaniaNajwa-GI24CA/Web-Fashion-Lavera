@@ -78,4 +78,13 @@ class Request_custom_model extends CI_Model {
             ->get('tbl_pesanan')
             ->row();
     }
+
+    public function get_pembayaran_dp($id_pesanan)
+    {
+        return $this->db
+            ->where('id_pesanan', $id_pesanan)
+            ->where('jenis_pembayaran', 'uang_muka_custom')
+            ->get('tbl_pembayaran')
+            ->row();
+    }
 }

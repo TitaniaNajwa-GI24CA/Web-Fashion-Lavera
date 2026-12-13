@@ -106,3 +106,7 @@ $route['cart/update'] = 'cart/update';
 $route['cart/clear'] = 'cart/clear';
 $route['notifikasi'] = 'notifikasi';
 $route['notifikasi/detail/(:num)'] = 'notifikasi/detail/$1';
+$route['pesanan/download_invoice_dp/(:num)'] =
+    'pesanan/download_invoice_dp/$1';
+$route['pesanan/kwitansi_dp/(:num)'] =
+    'pesanan/kwitansi_dp/$1';

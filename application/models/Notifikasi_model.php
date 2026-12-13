@@ -46,9 +46,33 @@ class Notifikasi_model extends CI_Model {
         return $this->db
             ->where('id_notifikasi', $id_notifikasi)
             ->where('id_customer', $id_customer)
+            ->where('target_role', 'customer')
             ->update('tbl_notifikasi', [
                 'status_baca' => 'dibaca'
             ]);
+    }
+
+    public function get_pesanan_by_request($id_request, $id_customer)
+    {
+        return $this->db
+            ->select('tbl_pesanan.id_pesanan')
+            ->from('tbl_pesanan')
+            ->join(
+                'tbl_request_custom',
+                'tbl_request_custom.id_request = tbl_pesanan.id_request'
+            )
+            ->join(
+                'tbl_pembayaran',
+                'tbl_pembayaran.id_pesanan = tbl_pesanan.id_pesanan'
+            )
+            ->where('tbl_pesanan.id_request', $id_request)
+            ->where('tbl_pesanan.id_customer', $id_customer)
+            ->where('tbl_request_custom.id_customer', $id_customer)
+            ->where('tbl_request_custom.status_request', 'Disetujui')
+            ->where('tbl_pesanan.tipe_pesanan', 'custom')
+            ->where('tbl_pembayaran.jenis_pembayaran', 'uang_muka_custom')
+            ->get()
+            ->row();
     }
     
 }
