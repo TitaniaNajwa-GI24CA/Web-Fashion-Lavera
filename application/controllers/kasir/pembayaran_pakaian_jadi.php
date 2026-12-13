@@ -213,4 +213,36 @@ class pembayaran_pakaian_jadi extends CI_Controller {
 
         $this->load->view('kasir/pembayaran/kwitansi_pakaian_jadi', $data);
     }
+    public function lihat_invoice($id_pembayaran = NULL)
+    {
+        $this->tampilkan_invoice($id_pembayaran, FALSE);
+    }
+
+    public function download_invoice($id_pembayaran = NULL)
+    {
+        $this->tampilkan_invoice($id_pembayaran, TRUE);
+    }
+
+    private function tampilkan_invoice($id_pembayaran, $print_mode)
+    {
+        if (!ctype_digit((string) $id_pembayaran) || (int) $id_pembayaran <= 0) {
+            show_404();
+            return;
+        }
+
+        $invoice = $this->pembayaran_pakaian_jadi_model->get_invoice((int) $id_pembayaran);
+        if (!$invoice) {
+            show_404();
+            return;
+        }
+
+        $data = [
+            'invoice' => $invoice,
+            'items' => $invoice->items,
+            'print_mode' => $print_mode,
+            'page_title' => 'Invoice Pakaian Jadi',
+            'kembali_url' => site_url('kasir/pembayaran-pakaian-jadi')
+        ];
+        $this->load->view('kasir/pembayaran/invoice_pakaian_jadi', $data);
+    }
 }

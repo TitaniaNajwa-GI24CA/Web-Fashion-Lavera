@@ -70,52 +70,38 @@ class pesanan_model extends CI_Model {
 
     public function get_riwayat_all($id_user)
     {
-        $this->db->select('
-            tbl_pesanan.*,
-            tbl_pakaian_jadi.nama_pakaian,
-            tbl_pakaian_jadi.foto_4,
-            tbl_request_custom.desain_1 AS gambar_desain,
-            tbl_request_custom.desain_1,
-            tbl_request_custom.desain_2,
-            tbl_request_custom.desain_3
-        ');
+        $orders = $this->db
+            ->select('p.*, r.desain_1 AS gambar_desain, r.desain_1, r.desain_2, r.desain_3')
+            ->from('tbl_pesanan p')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->join('tbl_request_custom r', 'r.id_request = p.id_request', 'left')
+            ->where('c.id_user', $id_user)
+            ->order_by('p.id_pesanan', 'DESC')
+            ->get()->result();
 
-        $this->db->from('tbl_pesanan');
-
-        $this->db->join(
-            'tbl_customer',
-            'tbl_customer.id_customer = tbl_pesanan.id_customer'
-        );
-
-        $this->db->join(
-            'tbl_detail_pesanan',
-            'tbl_detail_pesanan.id_pesanan = tbl_pesanan.id_pesanan',
-            'left'
-        );
-
-        $this->db->join(
-            'tbl_pakaian_jadi',
-            'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_pesanan.id_pakaian_jadi',
-            'left'
-        );
-
-        $this->db->join(
-            'tbl_request_custom',
-            'tbl_request_custom.id_request = tbl_pesanan.id_request',
-            'left'
-        );
-
-        $this->db->where(
-            'tbl_customer.id_user',
-            $id_user
-        );
-
-        $this->db->order_by(
-            'tbl_pesanan.id_pesanan',
-            'DESC'
-        );
-
-        return $this->db->get()->result();
+        if (empty($orders)) return array();
+        $ids = array_map(function($order) { return (int) $order->id_pesanan; }, $orders);
+        $details = $this->db
+            ->select('d.*, produk.nama_pakaian, produk.ukuran, produk.foto_4')
+            ->from('tbl_detail_pesanan d')
+            ->join('tbl_pakaian_jadi produk', 'produk.id_pakaian_jadi = d.id_pakaian_jadi', 'left')
+            ->where_in('d.id_pesanan', $ids)
+            ->order_by('d.id_detail_pesanan', 'ASC')
+            ->get()->result();
+        $grouped = array();
+        foreach ($details as $item) {
+            $grouped[$item->id_pesanan][] = $item;
+        }
+        foreach ($orders as $order) {
+            $order->items = isset($grouped[$order->id_pesanan]) ? $grouped[$order->id_pesanan] : array();
+            $order->jumlah_produk = count($order->items);
+            $order->total_qty = 0;
+            foreach ($order->items as $item) $order->total_qty += (int) $item->jumlah;
+            $first = isset($order->items[0]) ? $order->items[0] : null;
+            $order->nama_pakaian = $first ? $first->nama_pakaian : null;
+            $order->foto_4 = $first ? $first->foto_4 : null;
+        }
+        return $orders;
     }
 
     public function get_detail_riwayat($id_pesanan, $id_user)
@@ -146,6 +132,36 @@ class pesanan_model extends CI_Model {
             ->where('tbl_customer.id_user', $id_user)
             ->get()
             ->row();
+    }
+
+    // Dipanggil controller dalam transaksi yang juga menyimpan notifikasi.
+    // UPDATE bersyarat mencegah konfirmasi ganda dan akses pesanan milik orang lain.
+    public function konfirmasi_penerimaan($id_pesanan, $id_user)
+    {
+        if ((int) $id_pesanan <= 0 || (int) $id_user <= 0) {
+            return FALSE;
+        }
+
+        $sql = "UPDATE tbl_pesanan p
+                INNER JOIN tbl_customer c ON c.id_customer = p.id_customer
+                SET p.status_pesanan = 'selesai',
+                    p.tanggal_selesai = CURRENT_TIMESTAMP
+                WHERE p.id_pesanan = ?
+                  AND c.id_user = ?
+                  AND p.tipe_pesanan = 'pakaian_jadi'
+                  AND p.metode_pengambilan = 'delivery'
+                  AND p.status_pesanan = 'dikirim'
+                  AND p.status_pelunasan = 'lunas'
+                  AND EXISTS (
+                      SELECT 1 FROM tbl_pembayaran b
+                      WHERE b.id_pesanan = p.id_pesanan
+                        AND b.jenis_pembayaran = 'pembayaran_pakaian_jadi'
+                        AND b.status_pembayaran = 'berhasil'
+                        AND b.jumlah_bayar >= p.total_bayar
+                  )";
+
+        $ok = $this->db->query($sql, array((int) $id_pesanan, (int) $id_user));
+        return $ok && $this->db->affected_rows() === 1;
     }
 
     public function update_pembayaran_by_pesanan($id_pesanan, $data)
@@ -271,34 +287,43 @@ class pesanan_model extends CI_Model {
 
     public function get_nota_pakaian_jadi($id_pesanan, $id_user)
     {
-        return $this->db
-            ->select('
-                tbl_pesanan.*,
-                tbl_detail_pesanan.jumlah,
-                tbl_detail_pesanan.harga,
-                tbl_detail_pesanan.subtotal,
-                tbl_pakaian_jadi.nama_pakaian,
-                tbl_pakaian_jadi.ukuran,
-                tbl_users.nama_user,
-                tbl_users.no_telepon,
-                tbl_customer.alamat,
-                tbl_pembayaran.kode_pembayaran,
-                tbl_pembayaran.metode_pembayaran,
-                tbl_pembayaran.jumlah_bayar,
-                tbl_pembayaran.status_pembayaran,
-                tbl_pembayaran.tanggal_pembayaran
-            ')
-            ->from('tbl_pesanan')
-            ->join('tbl_customer', 'tbl_customer.id_customer = tbl_pesanan.id_customer')
-            ->join('tbl_users', 'tbl_users.id_user = tbl_customer.id_user')
-            ->join('tbl_detail_pesanan', 'tbl_detail_pesanan.id_pesanan = tbl_pesanan.id_pesanan', 'left')
-            ->join('tbl_pakaian_jadi', 'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_pesanan.id_pakaian_jadi', 'left')
-            ->join('tbl_pembayaran', 'tbl_pembayaran.id_pesanan = tbl_pesanan.id_pesanan', 'left')
-            ->where('tbl_pesanan.id_pesanan', $id_pesanan)
-            ->where('tbl_customer.id_user', $id_user)
-            ->where('tbl_pesanan.tipe_pesanan', 'pakaian_jadi')
-            ->get()
-            ->row();
+        if (!$id_user) return NULL;
+        return $this->nota_pakaian_jadi_data($id_pesanan, $id_user);
+    }
+
+    private function nota_pakaian_jadi_data($id_pesanan, $id_user = NULL)
+    {
+        $this->db->select('p.*, u.nama_user, u.no_telepon, c.alamat,
+            b.id_pembayaran, b.kode_pembayaran, b.metode_pembayaran,
+            b.jumlah_bayar, b.status_pembayaran, b.tanggal_pembayaran,
+            b.tanggal_verifikasi')
+            ->from('tbl_pesanan p')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->join('tbl_users u', 'u.id_user = c.id_user')
+            ->join('tbl_pembayaran b', 'b.id_pesanan = p.id_pesanan')
+            ->where('p.id_pesanan', $id_pesanan)
+            ->where('p.tipe_pesanan', 'pakaian_jadi')
+            ->where('p.status_pesanan', 'selesai')
+            ->where('p.status_pelunasan', 'lunas')
+            ->where('b.jenis_pembayaran', 'pembayaran_pakaian_jadi')
+            ->where('b.status_pembayaran', 'berhasil')
+            ->where('b.jumlah_bayar >= p.total_bayar', NULL, FALSE);
+        if ($id_user !== NULL) $this->db->where('c.id_user', $id_user);
+        $nota = $this->db->order_by('b.id_pembayaran', 'DESC')->limit(1)->get()->row();
+        if (!$nota) return NULL;
+
+        $nota->items = $this->db->select('d.*, produk.nama_pakaian, produk.ukuran, produk.foto_4')
+            ->from('tbl_detail_pesanan d')
+            ->join('tbl_pakaian_jadi produk', 'produk.id_pakaian_jadi = d.id_pakaian_jadi', 'left')
+            ->where('d.id_pesanan', $id_pesanan)
+            ->order_by('d.id_detail_pesanan', 'ASC')->get()->result();
+        if (empty($nota->items)) return NULL;
+        // Kompatibilitas sementara dengan view lama yang hanya membaca satu item.
+        foreach (array('nama_pakaian', 'ukuran', 'jumlah', 'harga', 'subtotal') as $field) {
+            $nota->$field = $nota->items[0]->$field;
+        }
+        $nota->no_nota = sprintf('NOTA-RTW-%06d', $nota->id_pesanan);
+        return $nota;
     }
 
     public function get_nota_custom($id_pesanan, $id_user)
@@ -343,33 +368,9 @@ class pesanan_model extends CI_Model {
 
     public function get_nota_pakaian_jadi_admin($id_pesanan)
     {
-        return $this->db
-            ->select('
-                tbl_pesanan.*,
-                tbl_detail_pesanan.jumlah,
-                tbl_detail_pesanan.harga,
-                tbl_detail_pesanan.subtotal,
-                tbl_pakaian_jadi.nama_pakaian,
-                tbl_pakaian_jadi.ukuran,
-                tbl_users.nama_user,
-                tbl_users.no_telepon,
-                tbl_customer.alamat,
-                tbl_pembayaran.kode_pembayaran,
-                tbl_pembayaran.metode_pembayaran,
-                tbl_pembayaran.jumlah_bayar,
-                tbl_pembayaran.status_pembayaran,
-                tbl_pembayaran.tanggal_pembayaran
-            ')
-            ->from('tbl_pesanan')
-            ->join('tbl_customer', 'tbl_customer.id_customer = tbl_pesanan.id_customer')
-            ->join('tbl_users', 'tbl_users.id_user = tbl_customer.id_user')
-            ->join('tbl_detail_pesanan', 'tbl_detail_pesanan.id_pesanan = tbl_pesanan.id_pesanan', 'left')
-            ->join('tbl_pakaian_jadi', 'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_pesanan.id_pakaian_jadi', 'left')
-            ->join('tbl_pembayaran', 'tbl_pembayaran.id_pesanan = tbl_pesanan.id_pesanan', 'left')
-            ->where('tbl_pesanan.id_pesanan', $id_pesanan)
-            ->where('tbl_pesanan.tipe_pesanan', 'pakaian_jadi')
-            ->get()
-            ->row();
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'admin') return NULL;
+        return $this->nota_pakaian_jadi_data($id_pesanan);
     }
 
     public function get_nota_custom_admin($id_pesanan)

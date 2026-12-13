@@ -302,6 +302,94 @@ class pesanan extends CI_Controller {
         }
     }
 
+    // KONFIRMASI PENERIMAAN PESANAN DELIVERY
+    public function konfirmasi_penerimaan()
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'customer') {
+            redirect('login_customer');
+        }
+
+        if ($this->input->method() !== 'post') {
+            show_error('Metode request tidak diizinkan.', 405);
+        }
+
+        $id_pesanan = filter_var($this->input->post('id_pesanan'), FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]);
+        $id_user = (int) $this->session->userdata('id_user');
+        if (!$id_pesanan || !$id_user) {
+            show_error('Data pesanan tidak valid.', 400);
+        }
+
+        $pesanan = $this->pesanan_model->get_detail_riwayat($id_pesanan, $id_user);
+        if (!$pesanan) {
+            show_404();
+        }
+
+        $url = $this->input->post('asal', true) === 'riwayat'
+            ? 'riwayat-pesanan' : 'pesanan/detail/' . $id_pesanan;
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $this->db->trans_begin();
+
+        $ok = $this->pesanan_model->konfirmasi_penerimaan($id_pesanan, $id_user);
+        if ($ok) {
+            $ok = $this->pesanan_model->insert_notifikasi([
+                'id_user' => $id_user,
+                'id_pesanan' => $id_pesanan,
+                'id_pembayaran' => NULL,
+                'id_request' => NULL,
+                'target_role' => 'customer',
+                'jenis_notifikasi' => 'pesanan_selesai',
+                'judul_notifikasi' => 'Pesanan Selesai',
+                'pesan_notifikasi' => 'Terima kasih! Pesanan ' . $pesanan->kode_pesanan .
+                    ' telah diterima. Nota penjualan tersedia melalui notifikasi ini.',
+                'status_baca' => 'belum_dibaca'
+            ]);
+        }
+
+        if ($ok) {
+            $query = $this->db->distinct()->select('u.id_user')
+                ->from('tbl_users u')
+                ->join('tbl_admin a', 'a.id_user = u.id_user')
+                ->where('u.role', 'admin')->where('u.status_akun', 'aktif')->get();
+            $ok = $query !== FALSE;
+            if ($ok) {
+                foreach ($query->result() as $admin) {
+                    $ok = $this->pesanan_model->insert_notifikasi([
+                        'id_user' => $admin->id_user,
+                        'id_pesanan' => $id_pesanan,
+                        'id_pembayaran' => NULL,
+                        'id_request' => NULL,
+                        'target_role' => 'admin',
+                        'jenis_notifikasi' => 'pesanan_selesai',
+                        'judul_notifikasi' => 'Pesanan Diterima Customer',
+                        'pesan_notifikasi' => 'Customer telah mengonfirmasi penerimaan pesanan ' .
+                            $pesanan->kode_pesanan . '.',
+                        'status_baca' => 'belum_dibaca'
+                    ]);
+                    if (!$ok) { break; }
+                }
+            }
+        }
+
+        if (!$ok || !$this->db->trans_status()) {
+            $this->db->trans_rollback();
+            $this->db->db_debug = $debug;
+            $this->session->set_flashdata('error', 'Konfirmasi penerimaan gagal. Pastikan pesanan sudah dikirim dan lunas.');
+            redirect($url);
+        }
+
+        $committed = $this->db->trans_commit();
+        $this->db->db_debug = $debug;
+        if (!$committed) {
+            $this->session->set_flashdata('error', 'Konfirmasi gagal disimpan. Silakan coba kembali.');
+            redirect($url);
+        }
+        $this->session->set_flashdata('penerimaan_success', 'Pesanan berhasil diselesaikan. Nota penjualan tersedia melalui notifikasi.');
+        redirect($url);
+    }
+
     // KONFIRMASI PEMBAYARAN
     public function konfirmasi_pembayaran()
     {
@@ -610,6 +698,40 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/invoice_pakaian_jadi', $data);
     }
 
+    // KWITANSI PAKAIAN JADI CUSTOMER
+    public function kwitansi_pakaian_jadi($id_pesanan = null)
+    {
+        $data = $this->data_invoice_pakaian_jadi($id_pesanan);
+        $kwitansi = $data['invoice'];
+
+        // Kwitansi hanya tersedia setelah pembayaran berhasil.
+        if ($kwitansi->status_pembayaran !== 'berhasil') {
+            show_404();
+        }
+
+        // Nama pemeriksa berasal dari pembayaran, bukan session login.
+        $nama_kasir = 'Tidak tercatat';
+        if (!empty($kwitansi->id_kasir)) {
+            $kasir = $this->db
+                ->select('u.nama_user')
+                ->from('tbl_kasir k')
+                ->join('tbl_users u', 'u.id_user = k.id_user')
+                ->where('k.id_kasir', $kwitansi->id_kasir)
+                ->get()
+                ->row();
+
+            if ($kasir && !empty($kasir->nama_user)) {
+                $nama_kasir = $kasir->nama_user;
+            }
+        }
+
+        $kwitansi->items = $data['detail_produk'];
+        $data['kwitansi'] = $kwitansi;
+        $data['nama_kasir'] = $nama_kasir;
+
+        $this->load->view('customer/kwitansi_pakaian_jadi', $data);
+    }
+
     // DOWNLOAD INVOICE DP
     public function download_invoice_dp($id_pesanan)
     {
@@ -673,27 +795,35 @@ class pesanan extends CI_Controller {
     }
 
     // NOTA PAKAIAN JADI
-    public function nota_pakaian_jadi($id_pesanan)
+    public function nota_pakaian_jadi($id_pesanan = NULL)
     {
-        if($this->session->userdata('login') != TRUE){
+        if ($this->session->userdata('login') != TRUE) {
             redirect('login_customer');
+            return;
         }
 
         $role = $this->session->userdata('role');
         $id_user = $this->session->userdata('id_user');
-
-        if($role == 'customer'){
-            $data['nota'] =
-                $this->pesanan_model->get_nota_pakaian_jadi($id_pesanan, $id_user);
-        }else{
-            $data['nota'] =
-                $this->pesanan_model->get_nota_pakaian_jadi_admin($id_pesanan);
+        if (!$id_user || !in_array($role, array('customer', 'admin'), TRUE)) {
+            show_error('Anda tidak memiliki hak akses nota penjualan.', 403);
+            return;
         }
-
-        if(!$data['nota']){
+        if (!ctype_digit((string) $id_pesanan) || (int) $id_pesanan <= 0) {
             show_404();
+            return;
         }
-
+        $id_pesanan = (int) $id_pesanan;
+        if ($role === 'customer') {
+            $nota = $this->pesanan_model->get_nota_pakaian_jadi($id_pesanan, $id_user);
+        } else {
+            $nota = $this->pesanan_model->get_nota_pakaian_jadi_admin($id_pesanan);
+        }
+        if (!$nota || $nota->status_pesanan !== 'selesai' ||
+            $nota->status_pelunasan !== 'lunas' || $nota->status_pembayaran !== 'berhasil') {
+            show_404();
+            return;
+        }
+        $data = array('nota' => $nota, 'items' => $nota->items, 'role' => $role);
         $this->load->view('customer/nota_pakaian_jadi', $data);
     }
 

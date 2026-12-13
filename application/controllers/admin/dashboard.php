@@ -22,7 +22,8 @@ class dashboard extends CI_Controller {
         $data['total_pesanan']      = $this->dashboard_model->total_pesanan();
         $data['request_custom']     = $this->dashboard_model->total_request_custom();
         $data['pendapatan']         = $this->dashboard_model->total_pendapatan();
-        $data['notifikasi']         = $this->dashboard_model->get_notifikasi_admin();
+        $data['notifikasi']         = $this->dashboard_model->get_notifikasi_admin($id_user);
+        $data['jumlah_notifikasi_baru'] = $this->dashboard_model->jumlah_notifikasi_baru();
         $data['grafik_penjualan']   = $this->dashboard_model->grafik_penjualan();
 
         $this->load->view('admin/layouts/header');
@@ -30,6 +31,73 @@ class dashboard extends CI_Controller {
         $this->load->view('admin/layouts/topbar', $data);
         $this->load->view('admin/dashboard', $data);
         $this->load->view('admin/layouts/footer');
+    }
+
+    public function baca_notifikasi($id_notifikasi = null)
+    {
+        $id_user = (int) $this->session->userdata('id_user');
+
+        if (!$id_user || !ctype_digit((string) $id_notifikasi) || (int) $id_notifikasi < 1) {
+            show_404();
+            return;
+        }
+
+        $notifikasi = $this->db
+            ->where('id_notifikasi', (int) $id_notifikasi)
+            ->where('id_user', $id_user)
+            ->where('target_role', 'admin')
+            ->get('tbl_notifikasi')->row();
+
+        if (!$notifikasi) {
+            show_404();
+            return;
+        }
+
+        $tujuan = 'admin/dashboard';
+        $id_pesanan = (int) $notifikasi->id_pesanan;
+        $id_request = (int) $notifikasi->id_request;
+
+        if (!$id_pesanan && !empty($notifikasi->id_pembayaran)) {
+            $pembayaran = $this->db->get_where('tbl_pembayaran', [
+                'id_pembayaran' => (int) $notifikasi->id_pembayaran
+            ])->row();
+
+            if ($pembayaran) {
+                $id_pesanan = (int) $pembayaran->id_pesanan;
+                $id_request = $id_request ?: (int) $pembayaran->id_request;
+            }
+        }
+
+        if ($id_pesanan) {
+            $pesanan = $this->db->get_where('tbl_pesanan', [
+                'id_pesanan' => $id_pesanan
+            ])->row();
+
+            if ($pesanan) {
+                if ($pesanan->tipe_pesanan === 'pakaian_jadi') {
+                    $tujuan = 'admin/detail-pesanan/' . $id_pesanan;
+                } elseif ($pesanan->tipe_pesanan === 'custom') {
+                    $tujuan = 'admin/detail-pesanan-custom/' . $id_pesanan;
+                }
+            }
+        }
+
+        if ($tujuan === 'admin/dashboard' && $id_request) {
+            $tujuan = 'admin/request-custom';
+        }
+
+        $berhasil = $this->db
+            ->where('id_notifikasi', (int) $id_notifikasi)
+            ->where('id_user', $id_user)
+            ->where('target_role', 'admin')
+            ->update('tbl_notifikasi', ['status_baca' => 'dibaca']);
+
+        if (!$berhasil) {
+            show_error('Status baca notifikasi gagal diperbarui.', 500);
+            return;
+        }
+
+        redirect($tujuan);
     }
 
     public function update_profile()

@@ -16,8 +16,7 @@ class dashboard_model extends CI_Model {
     public function total_pendapatan()
     {
         $this->db->select_sum('jumlah_bayar');
-        $this->db->where('jenis_pembayaran', 'pembayaran_pakaian_jadi');
-        $this->db->or_where('jenis_pembayaran', 'pelunasan_custom');
+        $this->db->where_in('jenis_pembayaran', ['pembayaran_pakaian_jadi', 'pelunasan_custom']);
         $this->db->where('status_pembayaran', 'berhasil');
         $result = $this->db->get('tbl_pembayaran')->row();
 
@@ -40,8 +39,7 @@ class dashboard_model extends CI_Model {
     {
         $this->db->select("DATE(tanggal_pembayaran) as tanggal, SUM(jumlah_bayar) as total");
         $this->db->from('tbl_pembayaran');
-        $this->db->where('jenis_pembayaran', 'pembayaran_pakaian_jadi');
-        $this->db->or_where('jenis_pembayaran', 'pelunasan_custom');
+        $this->db->where_in('jenis_pembayaran', ['pembayaran_pakaian_jadi', 'pelunasan_custom']);
         $this->db->where('status_pembayaran', 'berhasil');
         $this->db->group_by('DATE(tanggal_pembayaran)');
         $this->db->order_by('tanggal', 'ASC');
@@ -50,15 +48,45 @@ class dashboard_model extends CI_Model {
         return $this->db->get()->result();
     }
 
-    public function get_notifikasi_admin()
+    // Notifikasi terbaru milik admin yang sedang login.
+    public function get_notifikasi_admin($id_user = null)
     {
+        if ($id_user === null) {
+            $id_user = $this->session->userdata('id_user');
+        }
+
+        if (!$id_user || $this->session->userdata('role') !== 'admin') {
+            return [];
+        }
+
+        if ((int) $id_user !== (int) $this->session->userdata('id_user')) {
+            return [];
+        }
+
         return $this->db
+            ->where('id_user', (int) $id_user)
             ->where('target_role', 'admin')
-            ->where('status_baca', 'belum_dibaca')
             ->order_by('created_at', 'DESC')
+            ->order_by('id_notifikasi', 'DESC')
             ->limit(5)
             ->get('tbl_notifikasi')
             ->result();
+    }
+
+    // Jumlah seluruh notifikasi yang belum dibaca.
+    public function jumlah_notifikasi_baru()
+    {
+        $id_user = $this->session->userdata('id_user');
+
+        if (!$id_user || $this->session->userdata('role') !== 'admin') {
+            return 0;
+        }
+
+        return $this->db
+            ->where('id_user', (int) $id_user)
+            ->where('target_role', 'admin')
+            ->where('status_baca', 'belum_dibaca')
+            ->count_all_results('tbl_notifikasi');
     }
 
     public function get_admin_profile($id_user)

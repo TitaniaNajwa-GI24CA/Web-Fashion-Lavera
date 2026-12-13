@@ -71,28 +71,128 @@
             const salesValues = <?= json_encode($values); ?>;
         </script>
 
-        <div class="dashboard-notification">
+    <!-- Styling khusus notifikasi, tanpa mengubah layout dashboard. -->
+    <style>
+        .dashboard-notification .lv-notif-link {
+            color: inherit;
+            text-decoration: none;
+            cursor: pointer;
+            border-radius: 16px;
+            transition: background-color .2s ease;
+        }
 
-            <div class="table-header">
-                <h3>Notifikasi</h3>
-            </div>
+        .dashboard-notification .lv-notif-unread {
+            background-color: #fce7ef;
+        }
 
+        .dashboard-notification .lv-notif-unread h4 {
+            font-weight: 700;
+        }
+
+        .dashboard-notification .lv-notif-read h4 {
+            font-weight: 400;
+        }
+
+        .dashboard-notification .lv-notif-read .notif-icon {
+            opacity: .55;
+        }
+
+        .dashboard-notification .lv-notif-link:hover {
+            background-color: #f9e3e9;
+        }
+
+        .dashboard-notification .lv-notif-link:focus-visible {
+            outline: 2px solid #b66e85;
+            outline-offset: 2px;
+        }
+
+        .dashboard-notification .lv-notif-content {
+            flex: 1;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .dashboard-notification .lv-notif-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #d16d91;
+            margin-left: 6px;
+            vertical-align: middle;
+        }
+
+        .dashboard-notification .lv-notif-status {
+            font-size: 11px;
+            color: #87665d;
+        }
+
+        .dashboard-notification .lv-notif-count {
+            font-size: 12px;
+            color: #a65d74;
+            font-weight: 600;
+        }
+    </style>
+
+    <div class="dashboard-notification">
+
+        <div class="table-header">
+            <h3>Notifikasi</h3>
+
+            <?php if (!empty($jumlah_notifikasi_baru)): ?>
+                <span class="lv-notif-count">
+                    <?= (int) $jumlah_notifikasi_baru; ?> baru
+                </span>
+            <?php endif; ?>
+        </div>
+
+        <?php if(!empty($notifikasi)): ?>
             <?php foreach($notifikasi as $n): ?>
 
-            <div class="notif-item">
+                <?php $belum_dibaca = $n->status_baca === 'belum_dibaca'; ?>
 
+                <a
+                    class="notif-item lv-notif-link <?= $belum_dibaca ? 'lv-notif-unread' : 'lv-notif-read'; ?>"
+                    href="<?= html_escape(site_url('admin/dashboard/baca_notifikasi/' . (int) $n->id_notifikasi)); ?>"
+                >
+                    <div class="notif-icon">
+                        <i class="fa-regular fa-bell"></i>
+                    </div>
+
+                    <div class="lv-notif-content">
+                        <h4>
+                            <?= html_escape($n->judul_notifikasi); ?>
+
+                            <?php if ($belum_dibaca): ?>
+                                <span class="lv-notif-dot" aria-hidden="true"></span>
+                            <?php endif; ?>
+                        </h4>
+
+                        <p><?= html_escape($n->pesan_notifikasi); ?></p>
+
+                        <span class="lv-notif-status">
+                            <?= $belum_dibaca ? 'Baru' : 'Sudah dibaca'; ?>
+                        </span>
+                    </div>
+                </a>
+
+            <?php endforeach; ?>
+        <?php else: ?>
+
+            <div class="notif-item">
                 <div class="notif-icon">
-                    <i class="fa-regular fa-bell"></i>
+                    <i class="fa-regular fa-bell-slash"></i>
                 </div>
 
                 <div>
-                    <h4><?= $n->judul_notifikasi; ?></h4>
-                    <p><?= $n->pesan_notifikasi; ?></p>
+                    <h4>Tidak ada notifikasi</h4>
+                    <p>Belum ada notifikasi baru untuk admin.</p>
                 </div>
-
             </div>
 
-            <?php endforeach; ?>
-        </div>
+        <?php endif; ?>
+
+    </div>
+
 </div>
-</div>
+

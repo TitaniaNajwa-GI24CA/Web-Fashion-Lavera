@@ -62,64 +62,69 @@ class Notifikasi extends CI_Controller {
 
         $notif->status_baca = 'dibaca';
 
-        // KONFIRMASI REQUEST CUSTOM
-        if($notif->jenis_notifikasi == 'konfirmasi_request'){
+        $jenis = $notif->jenis_notifikasi;
+        $pembayaran = $notif->jenis_pembayaran ?? '';
+        $status = $notif->status_pembayaran ?? '';
+        $id_pesanan = (int) ($notif->id_pesanan ?? 0);
 
-            if(!empty($notif->id_request)){
+        // Request custom yang telah disetujui.
+        if (in_array($jenis, ['konfirmasi_request', 'request_disetujui'], TRUE)) {
+            if (!empty($notif->id_request)) {
+                $pesanan = $this->Notifikasi_model->get_pesanan_by_request(
+                    $notif->id_request, $customer->id_customer
+                );
+                if ($pesanan) {
+                    redirect('pesanan/download_invoice_dp/'.(int) $pesanan->id_pesanan);
+                }
+            }
+        }
 
-                $pesanan = $this->Notifikasi_model
-                    ->get_pesanan_by_request(
-                        $notif->id_request,
-                        $customer->id_customer
-                    );
-
-                if($pesanan){
-                    redirect(
-                        'pesanan/download_invoice_dp/'.$pesanan->id_pesanan
-                    );
+        if ($id_pesanan > 0) {
+            if (in_array($jenis, ['pembayaran_berhasil', 'dp_berhasil'], TRUE)
+                && $status === 'berhasil') {
+                if ($pembayaran === 'uang_muka_custom') {
+                    redirect('pesanan/kwitansi_dp/'.$id_pesanan);
+                }
+                if ($pembayaran === 'pembayaran_pakaian_jadi') {
+                    // Gunakan kwitansi customer setelah endpoint tersedia.
+                    $controller = APPPATH.'controllers/pesanan.php';
+                    if (is_file($controller) && preg_match(
+                        '/public\s+function\s+kwitansi_pakaian_jadi\s*\(/i',
+                        file_get_contents($controller)
+                    )) {
+                        redirect('pesanan/kwitansi_pakaian_jadi/'.$id_pesanan);
+                    }
+                    redirect('pesanan/invoice_pakaian_jadi/'.$id_pesanan);
                 }
             }
 
-            $data['notif'] = $notif;
+            if ($jenis === 'pembayaran_ditolak') {
+                if ($pembayaran === 'pembayaran_pakaian_jadi') {
+                    redirect('pesanan/invoice_pakaian_jadi/'.$id_pesanan);
+                }
+                if ($pembayaran === 'uang_muka_custom') {
+                    redirect('pesanan/download_invoice_dp/'.$id_pesanan);
+                }
+            }
 
-            $this->load->view(
-                'customer/notifikasi_detail',
-                $data
-            );
+            if ($jenis === 'pesanan_selesai') {
+                if ($notif->tipe_pesanan === 'pakaian_jadi') {
+                    redirect('pesanan/nota_pakaian_jadi/'.$id_pesanan);
+                }
+                if ($notif->tipe_pesanan === 'custom') {
+                    redirect('pesanan/nota_custom/'.$id_pesanan);
+                }
+            }
 
-            return;
+            // Status pengiriman, pelunasan custom, dan notifikasi lainnya.
+            redirect('pesanan/detail/'.$id_pesanan);
         }
 
-        // PEMBAYARAN UANG MUKA BERHASIL
-        if(
-            $notif->jenis_notifikasi == 'dp_berhasil' &&
-            $notif->jenis_pembayaran == 'uang_muka_custom' &&
-            $notif->status_pembayaran == 'berhasil' &&
-            !empty($notif->id_pesanan)
-        ){
-            redirect(
-                'pesanan/kwitansi_dp/'.$notif->id_pesanan
-            );
-        }
-
-        // NOTIFIKASI TERKAIT PESANAN DAN PEMBAYARAN
-        if(!empty($notif->id_pesanan)){
-            redirect(
-                'pesanan/detail/'.$notif->id_pesanan
-            );
-        }
-
-        // NOTIFIKASI TERKAIT REQUEST LAINNYA
-        if(!empty($notif->id_request)){
+        if (!empty($notif->id_request) && $jenis !== 'konfirmasi_request') {
             redirect('riwayat-pesanan');
         }
 
-        // HALAMAN CADANGAN NOTIFIKASI
         $data['notif'] = $notif;
-
-        $this->load->view(
-            'customer/notifikasi_detail',
-            $data
-        );
+        $this->load->view('customer/notifikasi_detail', $data);
     }
 }

@@ -170,4 +170,35 @@ class pembayaran_pakaian_jadi_model extends CI_Model {
 
         return $kwitansi;
     }
+    // Invoice yang sama dengan customer, diakses oleh kasir berdasarkan ID tagihan.
+    public function get_invoice($id_pembayaran)
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'kasir') {
+            return NULL;
+        }
+
+        $invoice = $this->db
+            ->select('o.*, u.nama_user, u.no_telepon, c.alamat,
+                p.id_pembayaran, p.kode_pembayaran, p.jenis_pembayaran,
+                p.metode_pembayaran, p.jumlah_bayar, p.bukti_pembayaran,
+                p.status_pembayaran, p.tanggal_invoice,
+                p.tanggal_pembayaran, p.tanggal_verifikasi, p.id_kasir')
+            ->from('tbl_pembayaran p')
+            ->join('tbl_pesanan o', 'o.id_pesanan = p.id_pesanan')
+            ->join('tbl_customer c', 'c.id_customer = o.id_customer')
+            ->join('tbl_users u', 'u.id_user = c.id_user')
+            ->where('p.id_pembayaran', $id_pembayaran)
+            ->where('p.jenis_pembayaran', 'pembayaran_pakaian_jadi')
+            ->where('o.tipe_pesanan', 'pakaian_jadi')
+            ->get()->row();
+
+        if (!$invoice) {
+            return NULL;
+        }
+
+        $invoice->no_invoice = sprintf('INV-RTW-%06d', $invoice->id_pembayaran);
+        $invoice->items = $this->get_items($invoice->id_pesanan);
+        return $invoice;
+    }
 }

@@ -1,65 +1,96 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class Laporan_penjualan_pakaian_jadi_model extends CI_Model {
+class Laporan_penjualan_pakaian_jadi_model extends CI_Model
+{
+    private function query_pesanan($bulan = null, $tahun = null)
+    {
+        $this->db->from('tbl_pesanan p');
+        $this->db->where('p.tipe_pesanan', 'pakaian_jadi');
+        $this->db->where('p.status_pesanan', 'selesai');
+        $this->db->where('p.status_pelunasan', 'lunas');
+        $this->db->where("EXISTS (SELECT 1 FROM tbl_pembayaran b
+            WHERE b.id_pesanan = p.id_pesanan
+            AND b.jenis_pembayaran = 'pembayaran_pakaian_jadi'
+            AND b.status_pembayaran = 'berhasil'
+            AND b.jumlah_bayar >= p.total_bayar)", null, false);
+
+        if (!empty($bulan)) {
+            $this->db->where('MONTH(p.tanggal_selesai)', (int) $bulan);
+        }
+
+        if (!empty($tahun)) {
+            $this->db->where('YEAR(p.tanggal_selesai)', (int) $tahun);
+        }
+    }
 
     public function get_laporan($bulan = null, $tahun = null)
     {
-        $this->db->select('
-            tbl_pembayaran.kode_pembayaran,
-            tbl_pembayaran.tanggal_pembayaran,
-            tbl_pembayaran.metode_pembayaran,
-            tbl_pembayaran.jumlah_bayar,
-            tbl_pesanan.kode_pesanan,
-            tbl_pesanan.total_bayar,
-            tbl_pakaian_jadi.nama_pakaian,
-            tbl_pakaian_jadi.ukuran,
-            tbl_detail_pesanan.jumlah,
-            tbl_users.nama_user
-        ');
+        $this->db->select('p.id_pesanan, p.kode_pesanan, p.total_bayar,
+            p.tanggal_selesai, p.total_bayar AS jumlah_bayar,
+            b.kode_pembayaran, b.tanggal_pembayaran, b.metode_pembayaran,
+            u.nama_user');
+        $this->query_pesanan($bulan, $tahun);
+        $this->db->join('tbl_pembayaran b', "b.id_pembayaran = (
+            SELECT MAX(b2.id_pembayaran) FROM tbl_pembayaran b2
+            WHERE b2.id_pesanan = p.id_pesanan
+            AND b2.jenis_pembayaran = 'pembayaran_pakaian_jadi'
+            AND b2.status_pembayaran = 'berhasil'
+            AND b2.jumlah_bayar >= p.total_bayar
+        )", 'inner', false);
+        $this->db->join('tbl_customer c', 'c.id_customer = p.id_customer', 'left');
+        $this->db->join('tbl_users u', 'u.id_user = c.id_user', 'left');
+        $this->db->order_by('p.tanggal_selesai', 'DESC');
+        $this->db->order_by('p.id_pesanan', 'DESC');
+        $laporan = $this->db->get()->result();
 
-        $this->db->from('tbl_pembayaran');
-        $this->db->join('tbl_pesanan', 'tbl_pesanan.id_pesanan = tbl_pembayaran.id_pesanan');
-        $this->db->join('tbl_detail_pesanan', 'tbl_detail_pesanan.id_pesanan = tbl_pesanan.id_pesanan');
-        $this->db->join('tbl_pakaian_jadi', 'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_pesanan.id_pakaian_jadi');
-        $this->db->join('tbl_customer', 'tbl_customer.id_customer = tbl_pesanan.id_customer');
-        $this->db->join('tbl_users', 'tbl_users.id_user = tbl_customer.id_user');
-
-        $this->db->where('tbl_pesanan.tipe_pesanan', 'pakaian_jadi');
-        $this->db->where('tbl_pembayaran.status_pembayaran', 'berhasil');
-
-        if(!empty($bulan)){
-            $this->db->where('MONTH(tbl_pembayaran.tanggal_pembayaran)', $bulan);
+        if (empty($laporan)) {
+            return $laporan;
         }
 
-        if(!empty($tahun)){
-            $this->db->where('YEAR(tbl_pembayaran.tanggal_pembayaran)', $tahun);
+        $ids = array_map(function ($row) {
+            return $row->id_pesanan;
+        }, $laporan);
+
+        $items = $this->db
+            ->select('d.id_pesanan, d.jumlah, d.harga, d.subtotal, j.nama_pakaian, j.ukuran')
+            ->from('tbl_detail_pesanan d')
+            ->join('tbl_pakaian_jadi j', 'j.id_pakaian_jadi = d.id_pakaian_jadi', 'left')
+            ->where_in('d.id_pesanan', $ids)
+            ->order_by('d.id_detail_pesanan', 'ASC')
+            ->get()->result();
+
+        $kelompok = array();
+        foreach ($items as $item) {
+            $kelompok[$item->id_pesanan][] = $item;
         }
 
-        $this->db->order_by('tbl_pembayaran.tanggal_pembayaran', 'DESC');
+        foreach ($laporan as $row) {
+            $row->items = isset($kelompok[$row->id_pesanan])
+                ? $kelompok[$row->id_pesanan] : array();
+            $nama = array();
+            $ukuran = array();
+            $row->jumlah = 0;
 
-        return $this->db->get()->result();
+            foreach ($row->items as $item) {
+                $nama[] = $item->nama_pakaian ?: 'Produk tidak tersedia';
+                $ukuran[] = $item->ukuran ?: '-';
+                $row->jumlah += (int) $item->jumlah;
+            }
+
+            $row->nama_pakaian = implode(', ', $nama);
+            $row->ukuran = implode(', ', $ukuran);
+        }
+
+        return $laporan;
     }
 
     public function total_pendapatan($bulan = null, $tahun = null)
     {
-        $this->db->select_sum('tbl_pembayaran.jumlah_bayar');
-        $this->db->from('tbl_pembayaran');
-        $this->db->join('tbl_pesanan', 'tbl_pesanan.id_pesanan = tbl_pembayaran.id_pesanan');
-
-        $this->db->where('tbl_pesanan.tipe_pesanan', 'pakaian_jadi');
-        $this->db->where('tbl_pembayaran.status_pembayaran', 'berhasil');
-
-        if(!empty($bulan)){
-            $this->db->where('MONTH(tbl_pembayaran.tanggal_pembayaran)', $bulan);
-        }
-
-        if(!empty($tahun)){
-            $this->db->where('YEAR(tbl_pembayaran.tanggal_pembayaran)', $tahun);
-        }
-
+        $this->db->select_sum('p.total_bayar', 'total');
+        $this->query_pesanan($bulan, $tahun);
         $result = $this->db->get()->row();
 
-        return $result->jumlah_bayar ?? 0;
+        return $result->total ?? 0;
     }
 }

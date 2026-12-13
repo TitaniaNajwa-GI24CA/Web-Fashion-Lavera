@@ -106,6 +106,12 @@
 
                         <td>
                             <div class="produk-action">
+                                <a href="<?= site_url('kasir/pembayaran_pakaian_jadi/lihat_invoice/'.(int) $p->id_pembayaran); ?>"
+                                   class="print-btn" title="Lihat Invoice" aria-label="Lihat Invoice"
+                                   target="_blank" rel="noopener noreferrer">
+                                    <i class="fa-solid fa-file-invoice"></i>
+                                </a>
+
 
                                 <?php if($p->status_pembayaran === 'menunggu_verifikasi' && $p->metode_pembayaran === 'cash'): ?>
                                     <a href="#" class="edit-btn rtw-cash-action" data-order="<?= (int) $p->id_pesanan; ?>" title="Catat penerimaan tunai"><i class="fa-solid fa-money-bill-wave"></i></a>

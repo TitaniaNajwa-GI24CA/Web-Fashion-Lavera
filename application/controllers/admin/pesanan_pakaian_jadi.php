@@ -30,15 +30,95 @@ class Pesanan_pakaian_jadi extends CI_Controller {
 
     public function update_status()
     {
-        $id_pesanan = $this->input->post('id_pesanan', true);
+        if ($this->input->method(true) !== 'POST') {
+            show_error('Metode tidak diizinkan.', 405);
+        }
 
-        $data = [
-            'status_pesanan' => $this->input->post('status_pesanan', true)
+        $id = filter_var($this->input->post('id_pesanan'), FILTER_VALIDATE_INT);
+        $status = $this->input->post('status_pesanan', true);
+        $resi = $this->input->post('no_resi', true);
+        if (!$id || $id < 1 || !is_string($status)) {
+            show_error('Data pesanan tidak valid.', 400);
+        }
+
+        // Pembatalan memerlukan pengembalian stok dan penutupan tagihan.
+        $messages = [
+            'diproses' => ['pesanan_diproses', 'Pesanan Diproses', 'sedang diproses.'],
+            'siap_diambil' => ['pesanan_siap_diambil', 'Pesanan Siap Diambil', 'siap diambil di toko.'],
+            'dikirim' => ['pesanan_dikirim', 'Pesanan Dikirim', 'telah dikirim.'],
+            'selesai' => ['pesanan_selesai', 'Pesanan Selesai', 'telah diambil dan selesai. Ketuk notifikasi ini untuk melihat nota penjualan.']
         ];
+        if (!isset($messages[$status])) {
+            $this->kembali(false, 'Perubahan status tidak diizinkan.');
+            return;
+        }
+        $update = ['status_pesanan' => $status];
+        if ($status === 'dikirim') {
+            if (!is_string($resi) || trim($resi) === '' || strlen(trim($resi)) > 100) {
+                $this->kembali(false, 'Nomor resi wajib diisi, maksimal 100 karakter.');
+                return;
+            }
+            $update['no_resi'] = trim($resi);
+        }
 
-        $this->pesanan_pakaian_jadi_model->update_status($id_pesanan, $data);
+        $this->db->trans_begin();
+        $locked = $this->db->query(
+            'SELECT id_pesanan FROM tbl_pesanan WHERE id_pesanan = ? AND tipe_pesanan = ? FOR UPDATE',
+            [$id, 'pakaian_jadi']
+        );
+        if (!$locked || !$locked->row()) {
+            $this->db->trans_rollback();
+            show_404();
+            return;
+        }
+        $pesanan = $this->pesanan_pakaian_jadi_model->get_detail($id);
+        // Penyelesaian delivery merupakan hak customer, bukan admin.
+        if ($pesanan && $status === 'selesai' && $pesanan->metode_pengambilan !== 'pickup') {
+            $this->db->trans_rollback();
+            $this->kembali(false, 'Pesanan delivery hanya dapat diselesaikan melalui konfirmasi penerimaan oleh customer.');
+            return;
+        }
+        if ($pesanan && $status === 'selesai' && $pesanan->status_pesanan !== 'siap_diambil') {
+            $this->db->trans_rollback();
+            $this->kembali(false, 'Pesanan pickup harus berstatus Siap Diambil sebelum diselesaikan.');
+            return;
+        }
+        if (!$pesanan || !$pesanan->id_user ||
+            !$this->pesanan_pakaian_jadi_model->update_status($id, $update)) {
+            $this->db->trans_rollback();
+            $this->kembali(false, 'Status tidak dapat diubah. Periksa pelunasan dan tahapan pesanan.');
+            return;
+        }
 
-        $this->session->set_flashdata('success', 'Status pesanan berhasil diperbarui.');
+        list($jenis, $judul, $pesan) = $messages[$status];
+        $ok = $this->db->insert('tbl_notifikasi', [
+            'id_user' => $pesanan->id_user,
+            'id_pesanan' => $id,
+            'id_pembayaran' => $pesanan->id_pembayaran,
+            'target_role' => 'customer',
+            'jenis_notifikasi' => $jenis,
+            'judul_notifikasi' => $judul,
+            'pesan_notifikasi' => 'Pesanan ' . $pesanan->kode_pesanan . ' ' . $pesan,
+            'status_baca' => 'belum_dibaca',
+            'created_at' => date('Y-m-d H:i:s')
+        ]);
+        if (!$ok || $this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            $this->kembali(false, 'Pembaruan pesanan gagal disimpan.');
+            return;
+        }
+        if (!$this->db->trans_commit()) {
+            $this->kembali(false, 'Pembaruan pesanan gagal disimpan.');
+            return;
+        }
+        $this->kembali(true, $status === 'selesai'
+            ? 'Pengambilan pesanan berhasil dikonfirmasi. Nota penjualan tersedia.'
+            : 'Status pesanan berhasil diperbarui.');
+    }
+
+    private function kembali($success, $message)
+    {
+        $this->session->set_flashdata($success ? 'success' : 'error', $message);
         redirect('admin/pesanan-pakaian-jadi');
     }
 

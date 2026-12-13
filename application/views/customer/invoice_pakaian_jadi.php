@@ -156,15 +156,34 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
         .lv-invoice-table tr, .lv-invoice-total { break-inside: avoid; }
         .lv-invoice { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
     }
-    /* 07. Form konfirmasi pembayaran */
-    .lv-payment-form {
-        margin-top: 24px;
-        padding: 24px;
+    /* 07. Modal konfirmasi pembayaran */
+    .lv-payment-modal {
+        width: min(520px, calc(100% - 32px));
+        max-height: 88vh;
+        box-sizing: border-box;
+        padding: 0;
         border: 1px solid #ead6d1;
-        border-radius: 18px;
+        border-radius: 22px;
         background: #fffaf9;
+        color: #513630;
+        box-shadow: 0 24px 80px rgba(81, 54, 48, .22);
+        overflow: auto;
+        margin: auto;
     }
-    .lv-payment-form[hidden], .lv-payment-form [hidden] { display: none !important; }
+    .lv-payment-modal::backdrop {
+        background: rgba(65, 42, 39, .30);
+        backdrop-filter: blur(7px);
+        -webkit-backdrop-filter: blur(7px);
+    }
+    .lv-payment-form { padding: 28px; font-family: 'Lato', Arial, sans-serif; }
+    .lv-payment-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .lv-payment-heading h2 { margin: 0; font: 700 25px/1.3 'Playfair Display', Georgia, serif; }
+    .lv-payment-close {
+        flex: 0 0 34px; height: 34px; border: 0; border-radius: 50%;
+        background: #f6e7e5; color: #805a50; font-size: 23px; cursor: pointer;
+    }
+    .lv-payment-total { background: #f9e9ed; padding: 14px; border-radius: 12px; margin: 20px 0; display: flex; justify-content: space-between; gap: 8px; }
+    .lv-payment-form [hidden] { display: none !important; }
     .lv-payment-form label { display: block; font-weight: 700; margin: 16px 0 8px; }
     .lv-payment-form select, .lv-payment-form input[type="file"] {
         width: 100%; box-sizing: border-box; padding: 12px;
@@ -173,8 +192,14 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
     }
     .lv-payment-info { padding: 16px; margin-top: 16px; background: #fceef1; border-radius: 12px; }
     .lv-payment-info p { margin: 8px 0; }
-    .lv-payment-form button { width: 100%; margin-top: 18px; cursor: pointer; }
-    @media print { .lv-payment-form { display: none !important; } }
+    .lv-payment-form #lvSubmitPayment {
+        width: 100%; margin-top: 22px; padding: 14px 12px; border: 0;
+        border-radius: 12px; font: 700 15px/1.5 'Lato', Arial, sans-serif;
+        cursor: pointer;
+    }
+    .lv-payment-form #lvSubmitPayment:disabled { opacity: .65; cursor: wait; }
+    @media (max-width: 600px) { .lv-payment-form { padding: 20px; } }
+    @media print { .lv-payment-modal { display: none !important; } }
 </style>
 
 <section class="lv-invoice">
@@ -269,11 +294,15 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
         </div>
         <?php if ($bisa_konfirmasi): ?>
             <!-- FORM KONFIRMASI PEMBAYARAN -->
+            <dialog class="lv-payment-modal" id="lvPaymentModal" aria-labelledby="lvPaymentTitle">
             <form class="lv-payment-form" id="lvPaymentForm"
                   action="<?= site_url('pesanan/konfirmasi_pembayaran'); ?>"
-                  method="post" enctype="multipart/form-data" hidden>
-                <h2>Konfirmasi Pembayaran</h2>
-                <p>Total tagihan: <strong><?= $rupiah($invoice->jumlah_bayar); ?></strong></p>
+                  method="post" enctype="multipart/form-data">
+                <div class="lv-payment-heading">
+                    <h2 id="lvPaymentTitle">Konfirmasi Pembayaran</h2>
+                    <button type="button" class="lv-payment-close" id="lvPaymentClose" aria-label="Tutup">&times;</button>
+                </div>
+                <div class="lv-payment-total"><span>Total tagihan</span><strong><?= $rupiah($invoice->jumlah_bayar); ?></strong></div>
                 <?php if ($this->config->item('csrf_protection')): ?>
                     <input type="hidden" name="<?= html_escape($this->security->get_csrf_token_name()); ?>"
                            value="<?= html_escape($this->security->get_csrf_hash()); ?>">
@@ -302,6 +331,7 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
                 </div>
                 <button class="lv-invoice-confirm" type="submit" id="lvSubmitPayment">Konfirmasi Pembayaran</button>
             </form>
+            </dialog>
         <?php endif; ?>
     <?php else: ?>
         <div class="lv-invoice-actions">
@@ -313,11 +343,27 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
 <script>
     (function () {
         const confirm = document.getElementById('lvConfirmPayment');
-        if (confirm) {
+        const modal = document.getElementById('lvPaymentModal');
+        if (confirm && modal) {
+            let previousOverflow = '';
             confirm.addEventListener('click', function () {
-                const form = document.getElementById('lvPaymentForm');
-                form.hidden = !form.hidden;
-                if (!form.hidden) form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                previousOverflow = document.body.style.overflow;
+                modal.showModal();
+                document.body.style.overflow = 'hidden';
+            });
+            document.getElementById('lvPaymentClose').addEventListener('click', function () {
+                modal.close();
+            });
+            modal.addEventListener('click', function (event) {
+                if (event.target === modal) {
+                    const rect = modal.getBoundingClientRect();
+                    if (event.clientX < rect.left || event.clientX > rect.right ||
+                        event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+                }
+            });
+            modal.addEventListener('close', function () {
+                document.body.style.overflow = previousOverflow;
+                confirm.focus();
             });
         }
         const form = document.getElementById('lvPaymentForm');
