@@ -61,7 +61,6 @@ class pesanan_model extends CI_Model {
         $this->db->select('tbl_pesanan.*');
         $this->db->from('tbl_pesanan');
         $this->db->join('tbl_customer', 'tbl_customer.id_customer = tbl_pesanan.id_customer');
-        $this->db->join('tbl_gambar_request','tbl_gambar_request.id_request = tbl_pesanan.id_request','left');
         $this->db->where('tbl_customer.id_user', $id_user);
         $this->db->where('tbl_pesanan.tipe_pesanan', 'custom');
         $this->db->order_by('tbl_pesanan.tanggal_pesanan', 'DESC');
@@ -69,13 +68,16 @@ class pesanan_model extends CI_Model {
         return $this->db->get()->result();
     }
 
-   public function get_riwayat_all($id_user)
+    public function get_riwayat_all($id_user)
     {
         $this->db->select('
             tbl_pesanan.*,
             tbl_pakaian_jadi.nama_pakaian,
             tbl_pakaian_jadi.foto_4,
-            tbl_gambar_request.gambar_desain
+            tbl_request_custom.desain_1 AS gambar_desain,
+            tbl_request_custom.desain_1,
+            tbl_request_custom.desain_2,
+            tbl_request_custom.desain_3
         ');
 
         $this->db->from('tbl_pesanan');
@@ -98,8 +100,8 @@ class pesanan_model extends CI_Model {
         );
 
         $this->db->join(
-            'tbl_gambar_request',
-            'tbl_gambar_request.id_request = tbl_pesanan.id_request',
+            'tbl_request_custom',
+            'tbl_request_custom.id_request = tbl_pesanan.id_request',
             'left'
         );
 
@@ -172,11 +174,14 @@ class pesanan_model extends CI_Model {
             tbl_pakaian_jadi.nama_pakaian,
             tbl_pakaian_jadi.ukuran,
             tbl_pakaian_jadi.foto_4,
-            tbl_gambar_request.gambar_desain
+            tbl_request_custom.desain_1 AS gambar_desain,
+            tbl_request_custom.desain_1,
+            tbl_request_custom.desain_2,
+            tbl_request_custom.desain_3
         ');
         $this->db->from('tbl_detail_pesanan');
         $this->db->join('tbl_pakaian_jadi', 'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_pesanan.id_pakaian_jadi', 'left');
-        $this->db->join('tbl_gambar_request', 'tbl_gambar_request.id_request = tbl_detail_pesanan.id_request', 'left');
+        $this->db->join('tbl_request_custom', 'tbl_request_custom.id_request = tbl_detail_pesanan.id_request', 'left');
         $this->db->where('tbl_detail_pesanan.id_pesanan', $id_pesanan);
 
         return $this->db->get()->result();
@@ -194,7 +199,10 @@ class pesanan_model extends CI_Model {
                 tbl_request_custom.status_request,
                 tbl_request_custom.tanggal_request,
                 tbl_custom.kategori_custom,
-                tbl_gambar_request.gambar_desain,
+                tbl_request_custom.desain_1 AS gambar_desain,
+            tbl_request_custom.desain_1,
+            tbl_request_custom.desain_2,
+            tbl_request_custom.desain_3,
                 tbl_users.nama_user,
                 tbl_users.no_telepon,
                 tbl_users.email,
@@ -239,11 +247,6 @@ class pesanan_model extends CI_Model {
                 'tbl_users.id_user = tbl_customer.id_user'
             )
 
-            ->join(
-                'tbl_gambar_request',
-                'tbl_gambar_request.id_request = tbl_request_custom.id_request',
-                'left'
-            )
 
             ->join(
                 'tbl_pembayaran dp',
@@ -408,35 +411,85 @@ class pesanan_model extends CI_Model {
             ->row();
     }
 
+    // KERANJANG: struktur header dan detail
     public function get_cart_customer($id_customer)
     {
-        $this->db->select('
-            tbl_keranjang.*,
-            tbl_pakaian_jadi.nama_pakaian,
-            tbl_pakaian_jadi.harga,
-            tbl_pakaian_jadi.diskon_produk,
-            tbl_pakaian_jadi.ukuran,
-            tbl_pakaian_jadi.stok,
-            tbl_pakaian_jadi.foto_4
-        ');
-
-        $this->db->from('tbl_keranjang');
-
-        $this->db->join(
-            'tbl_pakaian_jadi',
-            'tbl_pakaian_jadi.id_pakaian_jadi = tbl_keranjang.id_pakaian_jadi'
-        );
-
-        $this->db->where('tbl_keranjang.id_customer', $id_customer);
-
-        return $this->db->get()->result();
+        return $this->db
+            ->select('tbl_detail_keranjang.*, tbl_keranjang.id_customer,
+                tbl_keranjang.created_at, tbl_keranjang.update_at,
+                tbl_pakaian_jadi.nama_pakaian, tbl_pakaian_jadi.harga,
+                tbl_pakaian_jadi.diskon_produk, tbl_pakaian_jadi.ukuran,
+                tbl_pakaian_jadi.stok, tbl_pakaian_jadi.foto_4')
+            ->from('tbl_detail_keranjang')
+            ->join('tbl_keranjang', 'tbl_keranjang.id_keranjang = tbl_detail_keranjang.id_keranjang')
+            ->join('tbl_pakaian_jadi', 'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_keranjang.id_pakaian_jadi')
+            ->where('tbl_keranjang.id_customer', $id_customer)
+            ->get()
+            ->result();
     }
 
     public function clear_cart($id_customer)
     {
+        $header = $this->db->get_where('tbl_keranjang', [
+            'id_customer' => $id_customer
+        ])->row();
+
+        if (!$header) {
+            return TRUE;
+        }
+
+        $this->db->trans_start();
+        $this->db->where('id_keranjang', $header->id_keranjang)
+            ->delete('tbl_detail_keranjang');
+        $this->db->where('id_keranjang', $header->id_keranjang)
+            ->update('tbl_keranjang', ['update_at' => date('Y-m-d H:i:s')]);
+        $this->db->trans_complete();
+
+        return $this->db->trans_status();
+    }
+
+    // INVOICE PAKAIAN JADI: hanya pemilik pesanan
+    public function get_invoice_pakaian_jadi($id_pesanan, $id_user)
+    {
+        $invoice = $this->db
+            ->select('p.*, u.nama_user, u.no_telepon, c.alamat,
+                b.id_pembayaran, b.kode_pembayaran, b.jenis_pembayaran,
+                b.metode_pembayaran, b.jumlah_bayar, b.bukti_pembayaran,
+                b.status_pembayaran, b.tanggal_invoice,
+                b.tanggal_pembayaran, b.tanggal_verifikasi, b.id_kasir')
+            ->from('tbl_pesanan p')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->join('tbl_users u', 'u.id_user = c.id_user')
+            ->join('tbl_pembayaran b', 'b.id_pesanan = p.id_pesanan')
+            ->where('p.id_pesanan', $id_pesanan)
+            ->where('c.id_user', $id_user)
+            ->where('p.tipe_pesanan', 'pakaian_jadi')
+            ->where('b.jenis_pembayaran', 'pembayaran_pakaian_jadi')
+            ->get()
+            ->row();
+
+        if (!$invoice) {
+            return NULL;
+        }
+
+        $invoice->no_invoice = sprintf('INV-RTW-%06d', $invoice->id_pembayaran);
+        return $invoice;
+    }
+
+    public function get_item_invoice_pakaian_jadi($id_pesanan, $id_user)
+    {
         return $this->db
-            ->where('id_customer', $id_customer)
-            ->delete('tbl_keranjang');
+            ->select('d.*, produk.nama_pakaian, produk.ukuran, produk.foto_4')
+            ->from('tbl_detail_pesanan d')
+            ->join('tbl_pesanan p', 'p.id_pesanan = d.id_pesanan')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->join('tbl_pakaian_jadi produk', 'produk.id_pakaian_jadi = d.id_pakaian_jadi', 'left')
+            ->where('p.id_pesanan', $id_pesanan)
+            ->where('c.id_user', $id_user)
+            ->where('p.tipe_pesanan', 'pakaian_jadi')
+            ->order_by('d.id_detail_pesanan', 'ASC')
+            ->get()
+            ->result();
     }
 
     public function kurangi_stok($id_pakaian_jadi, $jumlah)

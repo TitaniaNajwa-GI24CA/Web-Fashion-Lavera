@@ -1,7 +1,8 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class dashboard_kasir_model extends CI_Model {
+class dashboard_kasir_model extends CI_Model
+{
 
     public function get_kasir_profile($id_user)
     {
@@ -11,7 +12,7 @@ class dashboard_kasir_model extends CI_Model {
             ->row();
     }
 
-   public function menunggu_verifikasi()
+    public function menunggu_verifikasi()
     {
         return $this->db
             ->where('status_pembayaran', 'menunggu_verifikasi')
@@ -49,14 +50,44 @@ class dashboard_kasir_model extends CI_Model {
             ->result();
     }
 
-   public function get_notifikasi_kasir()
+    // Notifikasi terbaru milik kasir yang sedang login.
+    public function get_notifikasi_kasir($id_user = null)
     {
+        if ($id_user === null) {
+            $id_user = $this->session->userdata('id_user');
+        }
+
+        if (!$id_user || $this->session->userdata('role') !== 'kasir') {
+            return [];
+        }
+
+        if ((int) $id_user !== (int) $this->session->userdata('id_user')) {
+            return [];
+        }
+
         return $this->db
+            ->where('id_user', (int) $id_user)
             ->where('target_role', 'kasir')
-            ->where('status_baca', 'belum_dibaca')
             ->order_by('created_at', 'DESC')
+            ->order_by('id_notifikasi', 'DESC')
             ->limit(5)
             ->get('tbl_notifikasi')
             ->result();
+    }
+
+    // Jumlah seluruh notifikasi yang belum dibaca.
+    public function jumlah_notifikasi_baru()
+    {
+        $id_user = $this->session->userdata('id_user');
+
+        if (!$id_user || $this->session->userdata('role') !== 'kasir') {
+            return 0;
+        }
+
+        return $this->db
+            ->where('id_user', (int) $id_user)
+            ->where('target_role', 'kasir')
+            ->where('status_baca', 'belum_dibaca')
+            ->count_all_results('tbl_notifikasi');
     }
 }

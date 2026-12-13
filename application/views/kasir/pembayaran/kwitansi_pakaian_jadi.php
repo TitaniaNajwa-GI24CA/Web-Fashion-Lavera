@@ -1,7 +1,23 @@
+<?php
+// Nama kasir pemeriksa berdasarkan pembayaran, bukan sesi pencetak.
+$nama_pemeriksa = 'Tidak tercatat';
+if (!empty($kwitansi->id_kasir)) {
+    $CI =& get_instance();
+    $pemeriksa = $CI->db->select('u.nama_user')
+        ->from('tbl_kasir k')
+        ->join('tbl_users u', 'u.id_user = k.id_user')
+        ->where('k.id_kasir', $kwitansi->id_kasir)
+        ->get()->row();
+    if ($pemeriksa) {
+        $nama_pemeriksa = $pemeriksa->nama_user;
+    }
+}
+?>
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <title>Kwitansi Pakaian Jadi - <?= $kwitansi->kode_pembayaran; ?></title>
+    <meta charset="UTF-8">
+    <title>Kwitansi Pakaian Jadi - <?= html_escape($kwitansi->kode_pembayaran); ?></title>
 
     <style>
         body{
@@ -197,7 +213,7 @@
         <div class="receipt-title">
             <small>Lavéra Fashion Receipt</small>
             <h1>Kwitansi Pakaian Jadi</h1>
-            <span><?= $kwitansi->kode_pembayaran; ?></span>
+            <span><?= html_escape($kwitansi->kode_pembayaran); ?></span>
         </div>
     </div>
 
@@ -207,22 +223,22 @@
         <div class="receipt-grid">
             <div class="receipt-info">
                 <small>Nama Customer</small>
-                <b><?= $kwitansi->nama_user; ?></b>
+                <b><?= html_escape($kwitansi->nama_user); ?></b>
             </div>
 
             <div class="receipt-info">
                 <small>No. Telepon</small>
-                <b><?= $kwitansi->no_telepon; ?></b>
+                <b><?= html_escape($kwitansi->no_telepon); ?></b>
             </div>
 
             <div class="receipt-info">
                 <small>Kode Pesanan</small>
-                <b><?= $kwitansi->kode_pesanan; ?></b>
+                <b><?= html_escape($kwitansi->kode_pesanan); ?></b>
             </div>
 
             <div class="receipt-info">
                 <small>Tanggal Pembayaran</small>
-                <b><?= date('d M Y H:i', strtotime($kwitansi->tanggal_pembayaran)); ?></b>
+                <b><?= !empty($kwitansi->tanggal_pembayaran) ? date('d M Y H:i', strtotime($kwitansi->tanggal_pembayaran)) : '-'; ?></b>
             </div>
         </div>
     </div>
@@ -242,13 +258,18 @@
             </thead>
 
             <tbody>
+                <?php foreach ($kwitansi->items ?? [] as $item): ?>
                 <tr>
-                    <td><?= $kwitansi->nama_pakaian; ?></td>
-                    <td><?= $kwitansi->ukuran; ?></td>
-                    <td><?= $kwitansi->jumlah; ?> pcs</td>
-                    <td>Rp <?= number_format($kwitansi->harga,0,',','.'); ?></td>
-                    <td>Rp <?= number_format($kwitansi->subtotal,0,',','.'); ?></td>
+                    <td><?= html_escape($item->nama_pakaian ?? 'Produk tidak tersedia'); ?></td>
+                    <td><?= html_escape($item->ukuran ?? '-'); ?></td>
+                    <td><?= (int) $item->jumlah; ?> pcs</td>
+                    <td>Rp <?= number_format($item->harga, 0, ',', '.'); ?></td>
+                    <td>Rp <?= number_format($item->subtotal, 0, ',', '.'); ?></td>
                 </tr>
+                <?php endforeach; ?>
+                <?php if (empty($kwitansi->items)): ?>
+                <tr><td colspan="5">Rincian produk tidak tersedia.</td></tr>
+                <?php endif; ?>
             </tbody>
         </table>
     </div>
@@ -259,7 +280,7 @@
         <div class="receipt-grid">
             <div class="receipt-info">
                 <small>Metode Pembayaran</small>
-                <b><?= ucfirst($kwitansi->metode_pembayaran); ?></b>
+                <b><?= $kwitansi->metode_pembayaran === 'cash' ? 'Tunai' : html_escape(ucfirst($kwitansi->metode_pembayaran ?? '')); ?></b>
             </div>
 
             <div class="receipt-info">
@@ -278,7 +299,7 @@
         <div class="receipt-sign-box">
             <small>Diverifikasi Oleh</small>
             <div class="signature-space"></div>
-            <strong><?= $nama_kasir ?? 'Kasir Lavéra'; ?></strong>
+            <strong><?= html_escape($nama_pemeriksa); ?></strong>
             <span>Kasir Lavéra</span>
         </div>
     </div>

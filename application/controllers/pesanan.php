@@ -3,12 +3,14 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class pesanan extends CI_Controller {
 
+    //   CONSTRUCT
     public function __construct()
     {
         parent::__construct();
         $this->load->model('pesanan_model');
     }
 
+    // FORM
     public function form($id_pakaian_jadi = null)
     {
         if(
@@ -58,6 +60,7 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/pesanan_form', $data);
     }
 
+    // SIMPAN
     public function simpan()
     {
         if(
@@ -75,6 +78,24 @@ class pesanan extends CI_Controller {
         }
 
         $checkout_type = $this->input->post('checkout_type', true);
+
+        if(!in_array($checkout_type, ['single', 'cart'], true)){
+            show_error('Jenis checkout tidak valid.', 400);
+        }
+
+        $metode = $this->input->post('metode_pengambilan', true);
+        $alamat = trim((string) $this->input->post('alamat_pengiriman', true));
+        $ekspedisi = $this->input->post('ekspedisi', true);
+        $kembali = $checkout_type === 'single'
+            ? 'pesanan/form/'.(int) $this->input->post('id_pakaian_jadi')
+            : 'pesanan/form';
+
+        if(!in_array($metode, ['delivery', 'pickup'], true) ||
+            ($metode === 'delivery' && ($alamat === '' ||
+            !in_array($ekspedisi, ['J&T', 'SiCepat', 'JNE', 'Ninja'], true)))){
+            $this->session->set_flashdata('error', 'Lengkapi informasi pengambilan pesanan.');
+            redirect($kembali);
+        }
 
         $items = [];
         $grand_total = 0;
@@ -122,7 +143,7 @@ class pesanan extends CI_Controller {
 
             foreach($cart_items as $c){
 
-                if($c->jumlah > $c->stok){
+                if($c->jumlah < 1 || $c->jumlah > $c->stok){
                     $this->session->set_flashdata('error', 'Jumlah produk '.$c->nama_pakaian.' melebihi stok.');
                     redirect('cart');
                 }
@@ -144,54 +165,97 @@ class pesanan extends CI_Controller {
         $data_pesanan = [
             'id_customer'        => $customer->id_customer,
             'id_request'         => NULL,
-            'kode_pesanan'       => 'PSN-' . date('YmdHis'),
+            'kode_pesanan'       => 'PSN-' . date('YmdHis') . '-' . bin2hex(random_bytes(3)),
             'total_bayar'        => $grand_total,
             'tipe_pesanan'       => 'pakaian_jadi',
             'status_pesanan'     => 'pending',
-            'metode_pengambilan' => $this->input->post('metode_pengambilan', true),
-            'alamat_pengiriman'  => $this->input->post('alamat_pengiriman', true),
-            'ekspedisi'          => $this->input->post('ekspedisi', true),
-            'metode_pembayaran'  => $this->input->post('metode_pembayaran', true)
+            'status_pelunasan'   => 'belum_lunas',
+            'metode_pengambilan' => $metode,
+            'alamat_pengiriman'  => $metode === 'delivery' ? $alamat : NULL,
+            'ekspedisi'          => $metode === 'delivery' ? $ekspedisi : NULL
         ];
 
+        // Simpan seluruh transaksi secara atomik.
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $this->db->trans_begin();
+
         $id_pesanan = $this->pesanan_model->insert_pesanan($data_pesanan);
+        $berhasil = $id_pesanan > 0 && $this->db->trans_status();
 
         foreach($items as $item){
+            if(!$berhasil){
+                break;
+            }
 
-            $this->pesanan_model->insert_detail_pesanan([
+            // Cegah stok negatif apabila ada checkout bersamaan.
+            $jumlah = (int) $item['jumlah'];
+            $berhasil = $this->db
+                ->set('stok', 'stok - '.$jumlah, FALSE)
+                ->where('id_pakaian_jadi', $item['id_pakaian_jadi'])
+                ->where('stok >=', $jumlah)
+                ->update('tbl_pakaian_jadi');
+
+            if(!$berhasil || $this->db->affected_rows() !== 1){
+                $berhasil = FALSE;
+                break;
+            }
+
+            $berhasil = $this->pesanan_model->insert_detail_pesanan([
                 'id_pesanan'      => $id_pesanan,
                 'id_pakaian_jadi' => $item['id_pakaian_jadi'],
                 'id_request'      => NULL,
-                'jumlah'          => $item['jumlah'],
+                'jumlah'          => $jumlah,
                 'harga'           => $item['harga'],
                 'subtotal'        => $item['subtotal']
             ]);
-
-            $this->pesanan_model->kurangi_stok(
-                $item['id_pakaian_jadi'],
-                $item['jumlah']
-            );
         }
 
-        $this->pesanan_model->insert_pembayaran([
-            'id_pesanan'         => $id_pesanan,
-            'id_request'         => NULL,
-            'kode_pembayaran'    => 'PAY-' . date('YmdHis'),
-            'jenis_pembayaran'   => 'pembayaran_pakaian_jadi',
-            'metode_pembayaran'  => $this->input->post('metode_pembayaran', true),
-            'jumlah_bayar'       => $grand_total,
-            'bukti_pembayaran'   => NULL,
-            'status_pembayaran'  => 'belum_bayar'
-        ]);
-
-        if($checkout_type == 'cart'){
-            $this->pesanan_model->clear_cart($customer->id_customer);
+        // Buat tagihan; metode pembayaran dipilih setelah pemesanan.
+        if($berhasil){
+            $berhasil = $this->pesanan_model->insert_pembayaran([
+                'id_pesanan'         => $id_pesanan,
+                'id_request'         => NULL,
+                'id_kasir'           => NULL,
+                'kode_pembayaran'    => 'PAY-' . date('YmdHis') . '-' . $id_pesanan,
+                'jenis_pembayaran'   => 'pembayaran_pakaian_jadi',
+                'metode_pembayaran'  => NULL,
+                'jumlah_bayar'       => $grand_total,
+                'bukti_pembayaran'   => NULL,
+                'status_pembayaran'  => 'belum_bayar',
+                'tanggal_invoice'   => date('Y-m-d H:i:s'),
+                'tanggal_pembayaran' => NULL,
+                'tanggal_verifikasi' => NULL
+            ]);
         }
 
-        $this->session->set_flashdata('success', 'Pesanan berhasil dibuat.');
+        // Hapus detail keranjang saja; header tetap disimpan.
+        if($berhasil && $checkout_type === 'cart'){
+            $this->load->model('Cart_model');
+            $berhasil = $this->Cart_model->clear_cart($customer->id_customer);
+        }
+
+        if(!$berhasil || $this->db->trans_status() === FALSE){
+            $this->db->trans_rollback();
+            $this->db->db_debug = $debug;
+            $this->session->set_flashdata('error', 'Pesanan gagal disimpan. Periksa stok dan coba kembali.');
+            redirect($kembali);
+        }
+
+        $committed = $this->db->trans_commit();
+        $this->db->db_debug = $debug;
+
+        if(!$committed){
+            $this->session->set_flashdata('error', 'Pesanan gagal disimpan.');
+            redirect($kembali);
+        }
+
+        $this->session->set_flashdata('success', 'Pesanan berhasil dibuat. Silakan lakukan pembayaran.');
+        $this->session->set_flashdata('order_success_id', $id_pesanan);
         redirect('riwayat-pesanan');
     }
 
+    // RIWAYAT
     public function riwayat()
     {
         if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'customer'){
@@ -206,6 +270,7 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/riwayat_pesanan', $data);
     }
 
+    // DETAIL
     public function detail($id_pesanan)
     {
         if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'customer'){
@@ -237,72 +302,134 @@ class pesanan extends CI_Controller {
         }
     }
 
+    // KONFIRMASI PEMBAYARAN
     public function konfirmasi_pembayaran()
     {
-        if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'customer'){
-            redirect('login_customer');
+        if ($this->input->method() !== 'post') {
+            show_error('Metode request tidak diizinkan.', 405);
         }
 
         $id_pesanan = $this->input->post('id_pesanan', true);
-        $id_user = $this->session->userdata('id_user');
-        $pesanan = $this->pesanan_model->get_detail_riwayat($id_pesanan, $id_user);
+        $data = $this->data_invoice_pakaian_jadi($id_pesanan);
+        $invoice = $data['invoice'];
+        $url = 'pesanan/invoice_pakaian_jadi/' . (int) $id_pesanan;
+        $metode = $this->input->post('metode_pembayaran', true);
 
-        if(!$pesanan){
-            show_404();
+        if (!in_array($metode, ['transfer', 'cash'], true) ||
+            !in_array($invoice->status_pembayaran, ['belum_bayar', 'ditolak'], true) ||
+            $invoice->status_pesanan !== 'pending' ||
+            $invoice->status_pelunasan !== 'belum_lunas') {
+            $this->session->set_flashdata('error', 'Konfirmasi pembayaran tidak dapat diproses.');
+            redirect($url);
         }
 
-        if(empty($_FILES['bukti_pembayaran']['name'])){
-            $this->session->set_flashdata('error', 'Bukti pembayaran wajib diupload.');
-            redirect('pesanan/detail/'.$id_pesanan);
+        // Cari seluruh kasir aktif sebagai penerima notifikasi.
+        $kasir = $this->db->distinct()->select('u.id_user')
+            ->from('tbl_users u')
+            ->join('tbl_kasir k', 'k.id_user = u.id_user')
+            ->where('u.role', 'kasir')
+            ->where('u.status_akun', 'aktif')
+            ->get()->result();
+
+        if (empty($kasir)) {
+            $this->session->set_flashdata('error', 'Belum ada kasir aktif. Silakan hubungi store.');
+            redirect($url);
         }
 
+        // Bukti pembayaran hanya diwajibkan untuk transfer.
+        $bukti = NULL;
         $upload_path = FCPATH . 'assets/img/pembayaran/';
 
-        if(!is_dir($upload_path)){
-            mkdir($upload_path, 0777, true);
+        if ($metode === 'transfer') {
+            if (empty($_FILES['bukti_pembayaran']['name'])) {
+                $this->session->set_flashdata('error', 'Bukti pembayaran wajib diunggah.');
+                redirect($url);
+            }
+
+            if (!is_dir($upload_path) && !mkdir($upload_path, 0755, true)) {
+                $this->session->set_flashdata('error', 'Folder pembayaran tidak tersedia.');
+                redirect($url);
+            }
+
+            $this->load->library('upload');
+            $this->upload->initialize([
+                'upload_path'   => $upload_path,
+                'allowed_types' => 'jpg|jpeg|png|webp',
+                'max_size'      => 2048,
+                'encrypt_name'  => TRUE
+            ]);
+
+            if (!$this->upload->do_upload('bukti_pembayaran')) {
+                $this->session->set_flashdata('error', strip_tags($this->upload->display_errors()));
+                redirect($url);
+            }
+
+            $bukti = $this->upload->data('file_name');
         }
 
-        $config['upload_path']   = $upload_path;
-        $config['allowed_types'] = 'jpg|jpeg|png|webp';
-        $config['max_size']      = 2048;
-        $config['encrypt_name']  = TRUE;
+        // Simpan pembayaran dan notifikasi dalam satu transaksi.
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $this->db->trans_begin();
 
-        $this->load->library('upload');
-        $this->upload->initialize($config);
+        $ok = $this->db->where('id_pembayaran', $invoice->id_pembayaran)
+            ->where('id_pesanan', $id_pesanan)
+            ->where('jenis_pembayaran', 'pembayaran_pakaian_jadi')
+            ->where_in('status_pembayaran', ['belum_bayar', 'ditolak'])
+            ->update('tbl_pembayaran', [
+                'metode_pembayaran'   => $metode,
+                'bukti_pembayaran'    => $bukti,
+                'status_pembayaran'   => 'menunggu_verifikasi',
+                'tanggal_pembayaran'  => $metode === 'transfer' ? date('Y-m-d H:i:s') : NULL,
+                'tanggal_verifikasi'  => NULL,
+                'id_kasir'            => NULL
+            ]);
 
-        if(!$this->upload->do_upload('bukti_pembayaran')){
-            $this->session->set_flashdata('error', $this->upload->display_errors());
-            redirect('pesanan/detail/'.$id_pesanan);
+        $ok = $ok && $this->db->affected_rows() === 1;
+
+        if ($ok) {
+            foreach ($kasir as $penerima) {
+                $ok = $this->db->insert('tbl_notifikasi', [
+                    'id_user'          => $penerima->id_user,
+                    'id_pesanan'       => $id_pesanan,
+                    'id_pembayaran'    => $invoice->id_pembayaran,
+                    'id_request'       => NULL,
+                    'target_role'      => 'kasir',
+                    'jenis_notifikasi' => $metode === 'transfer' ? 'bukti_pembayaran' : 'pembayaran_tunai',
+                    'judul_notifikasi' => 'Konfirmasi Pembayaran Baru',
+                    'pesan_notifikasi' => $invoice->nama_user .
+                        ($metode === 'transfer' ? ' mengunggah bukti pembayaran untuk ' : ' memilih pembayaran tunai untuk ') .
+                        $invoice->kode_pesanan . '.',
+                    'status_baca'      => 'belum_dibaca'
+                ]);
+
+                if (!$ok) {
+                    break;
+                }
+            }
         }
 
-        $bukti = $this->upload->data('file_name');
+        if (!$ok || !$this->db->trans_status()) {
+            $this->db->trans_rollback();
+            $this->db->db_debug = $debug;
 
-        $this->pesanan_model->update_pembayaran_by_pesanan($id_pesanan, [
-            'bukti_pembayaran'  => $bukti,
-            'status_pembayaran' => 'menunggu_verifikasi',
-            'tanggal_pembayaran'=> date('Y-m-d H:i:s')
-        ]);
+            if ($bukti && is_file($upload_path . $bukti)) {
+                unlink($upload_path . $bukti);
+            }
 
-        $this->pesanan_model->update_pesanan($id_pesanan, [
-            'status_pesanan' => 'diproses'
-        ]);
+            $this->session->set_flashdata('error', 'Konfirmasi gagal disimpan. Silakan coba kembali.');
+            redirect($url);
+        }
 
-        $this->pesanan_model->insert_notifikasi([
-            'id_customer'       => $pesanan->id_customer,
-            'id_pesanan'        => $id_pesanan,
-            'id_pembayaran'     => $pesanan->id_pembayaran,
-            'id_request'        => NULL,
-            'target_role'       => 'kasir',
-            'jenis_notifikasi'  => 'Bukti Pembayaran',
-            'judul_notifikasi'  => 'Konfirmasi Pembayaran Baru',
-            'pesan_notifikasi'  => $pesanan->nama_user . ' telah mengupload bukti pembayaran untuk pesanan ' . $pesanan->kode_pesanan . '.',
-            'status_baca'       => 'belum_dibaca'
-        ]);
+        $this->db->trans_commit();
+        $this->db->db_debug = $debug;
 
-        $this->session->set_flashdata('payment_success', 'Bukti pembayaran berhasil disimpan.');
-        redirect('pesanan/detail/'.$id_pesanan);
+        $this->session->set_flashdata('payment_success',
+            $metode === 'transfer' ? 'Bukti pembayaran berhasil dikirim.' : 'Konfirmasi pembayaran tunai berhasil dikirim.');
+        redirect($url);
     }
 
+    // SIMPAN PEMBAYARAN CUSTOM
     public function simpan_pembayaran_custom()
     {
         if(
@@ -427,18 +554,63 @@ class pesanan extends CI_Controller {
     }
 
 
-    public function download_invoice($id_pesanan)
+    // ============================================================
+    // INVOICE PAKAIAN JADI
+    // ============================================================
+    private function data_invoice_pakaian_jadi($id_pesanan)
     {
-        $data['pesanan'] =
-            $this->pesanan_model
-                ->get_detail_pesanan($id_pesanan);
+        if (
+            $this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') != 'customer'
+        ) {
+            redirect('login_customer');
+        }
 
-        $this->load->view(
-            'customer/invoice_pdf',
-            $data
+        if (!ctype_digit((string) $id_pesanan) || (int) $id_pesanan < 1) {
+            show_404();
+        }
+
+        $id_user = $this->session->userdata('id_user');
+
+        $invoice = $this->pesanan_model->get_invoice_pakaian_jadi(
+            $id_pesanan,
+            $id_user
         );
+
+        if (!$invoice) {
+            show_404();
+        }
+
+        $detail_produk = $this->pesanan_model->get_item_invoice_pakaian_jadi(
+            $id_pesanan,
+            $id_user
+        );
+
+        return [
+            'invoice'       => $invoice,
+            'pesanan'       => $invoice,
+            'detail_produk' => $detail_produk
+        ];
     }
 
+    public function invoice_pakaian_jadi($id_pesanan = null)
+    {
+        $data = $this->data_invoice_pakaian_jadi($id_pesanan);
+        $data['mode_cetak'] = false;
+
+        $this->load->view('customer/invoice_pakaian_jadi', $data);
+    }
+
+    // DOWNLOAD INVOICE PAKAIAN JADI (HALAMAN CETAK PDF)
+    public function download_invoice($id_pesanan = null)
+    {
+        $data = $this->data_invoice_pakaian_jadi($id_pesanan);
+        $data['mode_cetak'] = true;
+
+        $this->load->view('customer/invoice_pakaian_jadi', $data);
+    }
+
+    // DOWNLOAD INVOICE DP
     public function download_invoice_dp($id_pesanan)
     {
         if(
@@ -465,6 +637,7 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/invoice_dp', $data);
     }
 
+    // KWITANSI DP
     public function kwitansi_dp($id_pesanan)
     {
         if(
@@ -499,6 +672,7 @@ class pesanan extends CI_Controller {
         );
     }
 
+    // NOTA PAKAIAN JADI
     public function nota_pakaian_jadi($id_pesanan)
     {
         if($this->session->userdata('login') != TRUE){
@@ -523,6 +697,7 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/nota_pakaian_jadi', $data);
     }
 
+    // NOTA CUSTOM
     public function nota_custom($id_pesanan)
     {
         if($this->session->userdata('login') != TRUE){
