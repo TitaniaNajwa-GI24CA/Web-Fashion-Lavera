@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kwitansi Pakaian Jadi - <?= html_escape($kwitansi->kode_pembayaran); ?></title>
 
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
     <style>
         body{
             margin:0;
@@ -157,30 +158,49 @@
             color:#9b7c73;
         }
 
-        .print-area{
-            text-align:center;
-            margin-top:30px;
+        .print-area {
+            display: flex;
+            gap: 16px;
+            margin-top: 30px;
+            font-family: 'Lato', Arial, sans-serif;
         }
 
-        .print-area button{
-            border:none;
-            border-radius:999px;
-            padding:14px 30px;
-            background:linear-gradient(135deg,#ef9eb8,#c7826b);
-            color:white;
-            font-weight:700;
-            cursor:pointer;
+        .print-area a,
+        .print-area button {
+            flex: 1;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            min-height: 54px;
+            padding: 14px 20px;
+            border: 1px solid #dcb3c1;
+            border-radius: 14px;
+            font: 700 15px 'Lato', Arial, sans-serif;
+            color: #a05e77;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background .2s, transform .2s, box-shadow .2s;
         }
 
-        .print-area a{
-            display:inline-block;
-            padding:13px 25px;
-            margin-right:8px;
-            border:1px solid #efd5dc;
-            border-radius:999px;
-            color:#805a50;
-            text-decoration:none;
-            font-weight:700;
+        .print-area a { background: #fff; }
+        .print-area button { background: #fae6ed; }
+        .print-area svg { width: 20px; height: 20px; flex-shrink: 0; }
+        .print-area a:hover,
+        .print-area button:hover {
+            background: #f6dce5;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(160, 94, 119, .12);
+        }
+        .print-area a:focus-visible,
+        .print-area button:focus-visible {
+            outline: 2px solid #a05e77;
+            outline-offset: 3px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .print-area a, .print-area button { transition: none; }
+            .print-area a:hover, .print-area button:hover { transform: none; }
         }
         .receipt-table-wrap{overflow-x:auto;}
         @media screen and (max-width:600px){
@@ -189,25 +209,60 @@
             .receipt-header{flex-direction:column;gap:12px;}
             .receipt-title h1{font-size:32px;}
             .receipt-grid{grid-template-columns:1fr;}
-            .print-area a,.print-area button{margin:5px;}
+            .print-area{gap:8px;}
+            .print-area a,.print-area button{padding:12px 8px;font-size:13px;}
         }
-        @media print{
-            .receipt-table-wrap{overflow:visible;}
-            .receipt-signature,.receipt-total{break-inside:avoid;}
+        @page {
+            size: A4 portrait;
+            margin: 12mm;
+        }
 
-            body{
-                background:white;
-                padding:0;
+        @media print {
+            html, body {
+                margin: 0;
+                padding: 0;
+                background: #fff;
+                font-size: 11pt;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
             }
 
-            .receipt-box{
-                box-shadow:none;
-                border-radius:0;
+            .receipt-box {
+                width: 100%;
+                max-width: none;
+                box-sizing: border-box;
+                padding: 0;
+                margin: 0;
+                box-shadow: none;
+                border-radius: 0;
             }
 
-            .print-area{
-                display:none;
+            .receipt-header {
+                gap: 20px;
+                padding-bottom: 12px;
+                margin-bottom: 14px;
+                break-inside: avoid;
             }
+
+            .receipt-header img { width: 100px; }
+            .receipt-title h1 { font-size: 28px; margin: 5px 0; }
+            .receipt-title span { font-size: 14px; }
+            .receipt-section { margin-top: 12px; }
+            .receipt-section h3 { margin: 0 0 7px; font-size: 14px; break-after: avoid; }
+            .receipt-grid { grid-template-columns: 1fr 1fr; gap: 7px; break-inside: avoid; }
+            .receipt-info { padding: 8px 10px; border-radius: 8px; }
+            .receipt-info small { margin-bottom: 3px; }
+            .receipt-table-wrap { overflow: visible; }
+            .receipt-table { margin-top: 6px; overflow: visible; border-radius: 0; font-size: 10pt; }
+            .receipt-table th, .receipt-table td { padding: 6px 8px; }
+            .receipt-table thead { display: table-header-group; }
+            .receipt-table tr { break-inside: avoid; }
+            .receipt-total { margin-top: 12px; padding: 10px 14px; border-radius: 10px; break-inside: avoid; }
+            .receipt-total h2 { margin: 4px 0 0; font-size: 24px; }
+            .receipt-signature { margin-top: 18px; break-inside: avoid; }
+            .receipt-sign-box { min-width: 170px; }
+            .signature-space { height: 42px; }
+            .print-area { display: none !important; }
         }
     </style>
 </head>
@@ -316,8 +371,16 @@
     </div>
 
     <div class="print-area">
-        <a href="<?= site_url('riwayat-pesanan'); ?>">Kembali</a>
+        <a href="<?= site_url('riwayat-pesanan'); ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 12H5m7-7-7 7 7 7"/>
+            </svg>
+            Kembali
+        </a>
         <button type="button" onclick="window.print()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+            </svg>
             Download PDF
         </button>
     </div>

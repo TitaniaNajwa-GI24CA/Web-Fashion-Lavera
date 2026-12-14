@@ -204,7 +204,6 @@ class pesanan extends CI_Controller {
             $berhasil = $this->pesanan_model->insert_detail_pesanan([
                 'id_pesanan'      => $id_pesanan,
                 'id_pakaian_jadi' => $item['id_pakaian_jadi'],
-                'id_request'      => NULL,
                 'jumlah'          => $jumlah,
                 'harga'           => $item['harga'],
                 'subtotal'        => $item['subtotal']
@@ -265,7 +264,21 @@ class pesanan extends CI_Controller {
 
         $id_user = $this->session->userdata('id_user');
 
+        $customer = $this->pesanan_model->get_customer_by_user($id_user);
+        if (!$customer || empty($customer->id_customer)) {
+            show_404();
+        }
+
         $data['riwayat'] = $this->pesanan_model->get_riwayat_all($id_user);
+        $data['riwayat_request'] = $this->pesanan_model->get_riwayat_request_custom($id_user);
+
+        // Filter awal untuk navigasi dari alert pengajuan request.
+        $filter = $this->input->get('filter', TRUE);
+        $subfilter = $this->input->get('subfilter', TRUE);
+        $data['filter_awal'] = in_array($filter, ['semua', 'pakaian_jadi', 'custom'], TRUE)
+            ? $filter : 'semua';
+        $data['subfilter_awal'] = in_array($subfilter, ['request', 'pesanan'], TRUE)
+            ? $subfilter : 'request';
 
         $this->load->view('customer/riwayat_pesanan', $data);
     }

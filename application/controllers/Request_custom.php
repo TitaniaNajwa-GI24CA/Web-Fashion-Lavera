@@ -7,23 +7,35 @@ class Request_custom extends CI_Controller {
     {
         parent::__construct();
         $this->load->model('Request_custom_model');
-        $this->load->library('session');
+        $this->load->library(['session', 'upload']);
         $this->load->helper(['url', 'form']);
     }
 
-    public function form($id_custom)
+    private function get_customer()
     {
-        if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'customer'){
+        if (!$this->session->userdata('login') ||
+            $this->session->userdata('role') !== 'customer') {
             $this->session->set_flashdata('error', 'Silakan login terlebih dahulu.');
             redirect('login_customer');
         }
 
-        $id_user = $this->session->userdata('id_user');
+        $customer = $this->Request_custom_model->get_customer(
+            $this->session->userdata('id_user')
+        );
 
-        $data['customer'] = $this->Request_custom_model->get_customer($id_user);
-        $data['custom'] = $this->Request_custom_model->get_custom($id_custom);
+        if (!$customer) {
+            show_404();
+        }
 
-        if(!$data['customer'] || !$data['custom']){
+        return $customer;
+    }
+
+    public function form($id_custom = NULL)
+    {
+        $data['customer'] = $this->get_customer();
+        $data['custom'] = $this->Request_custom_model->get_custom((int) $id_custom);
+
+        if (!$data['custom'] || $data['custom']->status_custom !== 'aktif') {
             show_404();
         }
 
@@ -32,89 +44,158 @@ class Request_custom extends CI_Controller {
 
     public function simpan()
     {
-        if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'customer'){
-            redirect('login_customer');
+        $customer = $this->get_customer();
+
+        if ($this->input->method(TRUE) !== 'POST') {
+            show_error('Metode tidak diizinkan.', 405);
         }
 
-        $id_customer = $this->input->post('id_customer', true);
-        $id_custom = $this->input->post('id_custom', true);
-        $detail_custom = $this->input->post('detail_custom', true);
+        $id_custom = (int) $this->input->post('id_custom');
+        $custom = $this->Request_custom_model->get_custom($id_custom);
+        $detail = $this->input->post('detail_custom', TRUE);
+        $detail = is_string($detail) ? trim($detail) : '';
 
-        if(empty($id_customer) || empty($id_custom)){
-            $this->session->set_flashdata('error', 'Data customer atau kategori custom tidak valid.');
+        if (!$custom || $custom->status_custom !== 'aktif') {
+            $this->session->set_flashdata('error', 'Kategori custom tidak valid.');
             redirect('custom-outfit');
         }
 
-        if(empty($_FILES['gambar_desain']['name'])){
-            $this->session->set_flashdata('error', 'Gambar desain wajib diupload.');
-            redirect('request-custom/form/'.$id_custom);
+        if ($detail === '') {
+            $this->gagal($id_custom, 'Detail request wajib diisi.');
         }
 
-        $upload_path = FCPATH . 'assets/img/request_custom/';
-
-        if(!is_dir($upload_path)){
-            mkdir($upload_path, 0777, true);
+        // Mendukung form lama selama proses migrasi ke desain_1.
+        $first = isset($_FILES['desain_1']) ? 'desain_1' : 'gambar_desain';
+        if (!isset($_FILES[$first]) || $_FILES[$first]['error'] === UPLOAD_ERR_NO_FILE) {
+            $this->gagal($id_custom, 'Gambar desain pertama wajib diupload.');
         }
 
-        $config['upload_path']   = $upload_path;
-        $config['allowed_types'] = 'jpg|jpeg|png|webp';
-        $config['max_size']      = 2048;
-        $config['encrypt_name']  = TRUE;
-
-        $this->load->library('upload');
-        $this->upload->initialize($config);
-
-        if(!$this->upload->do_upload('gambar_desain')){
-            $this->session->set_flashdata('error', $this->upload->display_errors());
-            redirect('request-custom/form/'.$id_custom);
+        $path = FCPATH . 'assets/img/request_custom/';
+        if ((!is_dir($path) && !mkdir($path, 0755, TRUE)) || !is_writable($path)) {
+            $this->gagal($id_custom, 'Folder upload tidak tersedia.');
         }
 
-        $gambar = $this->upload->data('file_name');
-
-        $this->db->trans_start();
-
-        $data_request = [
-            'id_customer'     => $id_customer,
-            'id_custom'       => $id_custom,
-            'detail_custom'   => $detail_custom,
-            'estimasi_harga'  => 0,
-            'diskon_custom'   => 0,
-            'uang_muka'       => 0,
-            'status_request'  => 'Pending'
+        $config = [
+            'upload_path' => $path,
+            'allowed_types' => 'jpg|jpeg|png|webp',
+            'max_size' => 2048,
+            'encrypt_name' => TRUE,
+            'detect_mime' => TRUE
         ];
 
-        $id_request = $this->Request_custom_model->insert_request($data_request);
+        $files = [];
+        $data = [
+            'id_customer' => $customer->id_customer,
+            'id_custom' => $id_custom,
+            'detail_custom' => $detail,
+            'desain_1' => NULL,
+            'desain_2' => NULL,
+            'desain_3' => NULL
+        ];
 
-        $this->Request_custom_model->insert_gambar_request([
-            'id_request'     => $id_request,
-            'gambar_desain'  => $gambar
-        ]);
+        foreach ([$first, 'desain_2', 'desain_3'] as $index => $field) {
+            if (!isset($_FILES[$field]) || $_FILES[$field]['error'] === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
 
-        $customer = $this->Request_custom_model->get_customer_by_id($id_customer);
-        $custom = $this->Request_custom_model->get_custom($id_custom);
+            $this->upload->initialize($config, TRUE);
+            if (!$this->upload->do_upload($field)) {
+                $this->hapus_file($path, $files);
+                $this->gagal($id_custom, 'Desain ' . ($index + 1) . ': ' .
+                    strip_tags($this->upload->display_errors('', '')));
+            }
 
-        $this->Request_custom_model->insert_notifikasi([
-            'id_customer'       => $id_customer,
-            'id_pesanan'        => NULL,
-            'id_pembayaran'     => NULL,
-            'id_request'        => $id_request,
-            'target_role'       => 'admin',
-            'jenis_notifikasi'  => 'konfirmasi_request',
-            'judul_notifikasi'  => 'Request Custom Baru',
-            'pesan_notifikasi'  => $customer->nama_user . ' mengirim request custom untuk kategori ' . $custom->kategori_custom . '.',
-            'status_baca'       => 'belum_dibaca'
-        ]);
-
-        $this->db->trans_complete();
-
-        if($this->db->trans_status() === FALSE){
-            echo '<pre>';
-            print_r($this->db->error());
-            echo '</pre>';
-            die;
+            $filename = $this->upload->data('file_name');
+            $files[] = $filename;
+            $data['desain_' . ($index + 1)] = $filename;
         }
 
-        $this->session->set_flashdata('success', 'Request custom berhasil dikirim. Silakan tunggu konfirmasi dari admin.');
-        redirect('riwayat-pesanan');
+        $old_debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $this->db->trans_begin();
+
+        $id_request = $this->Request_custom_model->insert_request($data);
+        $ok = (bool) $id_request;
+
+        if ($ok) {
+            $admins = $this->Request_custom_model->get_admin_recipients();
+            foreach ($admins as $admin) {
+                $ok = $this->Request_custom_model->insert_notifikasi([
+                    'id_user' => $admin->id_user,
+                    'id_pesanan' => NULL,
+                    'id_pembayaran' => NULL,
+                    'id_request' => $id_request,
+                    'target_role' => 'admin',
+                    'jenis_notifikasi' => 'konfirmasi_request',
+                    'judul_notifikasi' => 'Request Custom Baru',
+                    'pesan_notifikasi' => $customer->nama_user .
+                        ' mengirim request custom untuk kategori ' . $custom->kategori_custom . '.',
+                    'status_baca' => 'belum_dibaca'
+                ]);
+                if (!$ok) {
+                    break;
+                }
+            }
+        }
+
+        if (!$ok || $this->db->trans_status() === FALSE) {
+            $this->db->trans_rollback();
+            $this->db->db_debug = $old_debug;
+            $this->hapus_file($path, $files);
+            $this->gagal($id_custom, 'Request gagal disimpan. Silakan coba kembali.');
+        }
+
+        $committed = $this->db->trans_commit();
+        $this->db->db_debug = $old_debug;
+        if (!$committed) {
+            $this->db->trans_rollback();
+            $this->hapus_file($path, $files);
+            $this->gagal($id_custom, 'Request gagal disimpan. Silakan coba kembali.');
+        }
+
+        $this->session->set_flashdata('request_success_id', (int) $id_request);
+        redirect('custom-outfit');
+    }
+
+    public function riwayat()
+    {
+        $this->get_customer();
+        redirect('riwayat-pesanan?filter=custom&subfilter=request');
+    }
+
+    public function detail($id_request = NULL)
+    {
+        $data['customer'] = $this->get_customer();
+        $id_user = (int) $this->session->userdata('id_user');
+
+        if (!$id_request || !ctype_digit((string) $id_request)) {
+            show_404();
+        }
+
+        $data['request'] = $this->Request_custom_model
+            ->get_detail_request((int) $id_request, $id_user);
+
+        if (!$data['request']) {
+            show_404();
+        }
+
+        $data['page_title'] = 'Detail Request Custom';
+        $this->load->view('customer/detail_request_custom', $data);
+    }
+
+    private function gagal($id_custom, $message)
+    {
+        $this->session->set_flashdata('error', $message);
+        redirect('request-custom/form/' . (int) $id_custom);
+    }
+
+    private function hapus_file($path, $files)
+    {
+        foreach ($files as $filename) {
+            $file = $path . basename($filename);
+            if (is_file($file)) {
+                unlink($file);
+            }
+        }
     }
 }

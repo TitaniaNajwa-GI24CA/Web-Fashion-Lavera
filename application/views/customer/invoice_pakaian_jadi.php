@@ -1,35 +1,33 @@
 <?php
-// =========================================================
-// DATA INVOICE DAN STATUS PEMBAYARAN
-// =========================================================
-$mode_cetak = !empty($mode_cetak);
-$payment_success = $mode_cetak ? NULL : $this->session->flashdata('payment_success');
-$payment_error = $mode_cetak ? NULL : $this->session->flashdata('error');
-$rupiah = function ($nilai) {
-    return 'Rp ' . number_format($nilai, 0, ',', '.');
-};
-$status = $invoice->status_pembayaran;
-$metode = $invoice->metode_pembayaran;
-$label = 'Konfirmasi Pembayaran';
-$bisa_konfirmasi = in_array($status, ['belum_bayar', 'ditolak'], true);
+    $mode_cetak = !empty($mode_cetak);
+    $payment_success = $mode_cetak ? NULL : $this->session->flashdata('payment_success');
+    $payment_error = $mode_cetak ? NULL : $this->session->flashdata('error');
+    $rupiah = function ($nilai) {
+        return 'Rp ' . number_format($nilai, 0, ',', '.');
+    };
+    $status = $invoice->status_pembayaran;
+    $metode = $invoice->metode_pembayaran;
+    $label = 'Konfirmasi Pembayaran';
+    $bisa_konfirmasi = in_array($status, ['belum_bayar', 'ditolak'], true);
 
-if ($status === 'berhasil') {
-    $label = 'Pembayaran Lunas';
-} elseif ($status === 'ditolak') {
-    $label = 'Konfirmasi Ulang Pembayaran';
-} elseif ($status === 'menunggu_verifikasi' || $status === 'menunggu_pembayaran_cash') {
-    $label = $metode === 'cash' ? 'Menunggu Pembayaran Tunai' : 'Menunggu Verifikasi';
-} elseif (!$bisa_konfirmasi) {
-    $label = 'Status Pembayaran Belum Tersedia';
-}
-$tanggal = !empty($invoice->tanggal_invoice) ? $invoice->tanggal_invoice : $invoice->tanggal_pesanan;
-$bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-$waktu = strtotime($tanggal);
-$tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $waktu) - 1] . ' ' . date('Y', $waktu) : '-';
+    if ($status === 'berhasil') {
+        $label = 'Pembayaran Lunas';
+    } elseif ($status === 'ditolak') {
+        $label = 'Konfirmasi Ulang Pembayaran';
+    } elseif ($status === 'menunggu_verifikasi' || $status === 'menunggu_pembayaran_cash') {
+        $label = $metode === 'cash' ? 'Menunggu Pembayaran Tunai' : 'Menunggu Verifikasi';
+    } elseif (!$bisa_konfirmasi) {
+        $label = 'Status Pembayaran Belum Tersedia';
+    }
+    $tanggal = !empty($invoice->tanggal_invoice) ? $invoice->tanggal_invoice : $invoice->tanggal_pesanan;
+    $bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $waktu = strtotime($tanggal);
+    $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $waktu) - 1] . ' ' . date('Y', $waktu) : '-';
 ?>
 <?php if (!$mode_cetak): ?>
     <?php $this->load->view('layouts/header'); ?>
 <?php else: ?>
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -119,21 +117,73 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
     .lv-invoice-total strong { font-size: 24px; }
     .lv-invoice-note { margin-top: 20px !important; color: #87665d; font-size: 13px; }
 
-    /* 04. Tombol aksi */
-    .lv-invoice-actions { display: flex; gap: 16px; margin-top: 22px; }
+    /* 04. Tombol aksi dan indikator pembayaran */
+    .lv-invoice-actions {
+        display: flex;
+        gap: 16px;
+        margin-top: 22px;
+    }
     .lv-invoice-actions > * {
         flex: 1;
         min-width: 0;
+        min-height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
         padding: 15px 12px;
-        border: 0;
+        border: 1px solid transparent;
         border-radius: 15px;
         text-align: center;
         text-decoration: none;
         font: 700 15px/1.5 'Lato', Arial, sans-serif;
+        transition: background .2s, box-shadow .2s, transform .2s;
     }
-    .lv-invoice-download { background: #fce6ee; color: #a65d74; }
-    .lv-invoice-confirm { background: linear-gradient(135deg, #e99bb2, #c78973); color: #fff; cursor: pointer; }
-    .lv-invoice-disabled { background: #f1e8e5; color: #87665d; }
+    .lv-invoice-actions svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+    .lv-invoice-download {
+        background: #fae6ed;
+        color: #94536c;
+        cursor: pointer;
+    }
+    .lv-invoice-actions .lv-invoice-download { border-color: #dcb3c1; }
+    .lv-invoice-confirm {
+        background: linear-gradient(135deg, #bd6586, #a76a55);
+        color: #fff;
+        cursor: pointer;
+    }
+    .lv-invoice-actions .lv-invoice-confirm {
+        box-shadow: 0 5px 14px rgba(167, 106, 85, .18);
+    }
+    .lv-invoice-actions a:hover,
+    .lv-invoice-actions button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 7px 18px rgba(133, 86, 71, .16);
+    }
+    .lv-invoice-actions a:focus-visible,
+    .lv-invoice-actions button:focus-visible {
+        outline: 2px solid #94536c;
+        outline-offset: 3px;
+    }
+    .lv-invoice-disabled { background: #f1e8e5; color: #765b53; }
+    .lv-invoice-actions .lv-status-paid {
+        background: #e7efe6;
+        border-color: #bfd2bc;
+        color: #41684a;
+    }
+    .lv-invoice-actions .lv-status-waiting {
+        background: #fbf0dc;
+        border-color: #e9d3a8;
+        color: #805d25;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .lv-invoice-actions > * { transition: none; }
+        .lv-invoice-actions a:hover,
+        .lv-invoice-actions button:hover { transform: none; }
+    }
     .lv-invoice-back { display: inline-block; margin-bottom: 18px; color: #87665d; text-decoration: none; }
 
     /* 05. Responsive dan cetak */
@@ -145,6 +195,10 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
         .lv-invoice-info { grid-template-columns: 1fr; gap: 12px; }
         .lv-invoice-actions { gap: 8px; }
         .lv-invoice-actions > * { font-size: 13px; }
+        .lv-invoice-actions svg { width: 17px; height: 17px; }
+    }
+    @media (max-width: 420px) {
+        .lv-invoice-actions { flex-direction: column; }
         .lv-invoice-total strong { font-size: 19px; }
     }
     @page { size: A4; margin: 15mm; }
@@ -285,15 +339,27 @@ $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $wak
     <!-- AKSI INVOICE -->
     <?php if (!$mode_cetak): ?>
         <div class="lv-invoice-actions">
-            <a class="lv-invoice-download" target="_blank" rel="noopener" href="<?= base_url('pesanan/download_invoice/' . (int) $invoice->id_pesanan); ?>">Download PDF</a>
+            <a class="lv-invoice-download" target="_blank" rel="noopener" href="<?= base_url('pesanan/download_invoice/' . (int) $invoice->id_pesanan); ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                <span>Download PDF</span>
+            </a>
             <?php if ($bisa_konfirmasi): ?>
-                <button type="button" class="lv-invoice-confirm" id="lvConfirmPayment"><?= html_escape($label); ?></button>
+                <button type="button" class="lv-invoice-confirm" id="lvConfirmPayment">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>
+                    <span><?= html_escape($label); ?></span>
+                </button>
             <?php else: ?>
-                <span class="lv-invoice-disabled" aria-disabled="true"><?= html_escape($label); ?></span>
+                <span class="lv-invoice-disabled <?= $status === 'berhasil' ? 'lv-status-paid' : (in_array($status, ['menunggu_verifikasi', 'menunggu_pembayaran_cash'], true) ? 'lv-status-waiting' : ''); ?>" role="status">
+                    <?php if ($status === 'berhasil'): ?>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                    <?php else: ?>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    <?php endif; ?>
+                    <span><?= html_escape($label); ?></span>
+                </span>
             <?php endif; ?>
         </div>
         <?php if ($bisa_konfirmasi): ?>
-            <!-- FORM KONFIRMASI PEMBAYARAN -->
             <dialog class="lv-payment-modal" id="lvPaymentModal" aria-labelledby="lvPaymentTitle">
             <form class="lv-payment-form" id="lvPaymentForm"
                   action="<?= site_url('pesanan/konfirmasi_pembayaran'); ?>"

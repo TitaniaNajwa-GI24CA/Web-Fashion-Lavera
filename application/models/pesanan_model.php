@@ -58,24 +58,42 @@ class pesanan_model extends CI_Model {
 
     public function get_riwayat_custom($id_user)
     {
-        $this->db->select('tbl_pesanan.*');
-        $this->db->from('tbl_pesanan');
-        $this->db->join('tbl_customer', 'tbl_customer.id_customer = tbl_pesanan.id_customer');
-        $this->db->where('tbl_customer.id_user', $id_user);
-        $this->db->where('tbl_pesanan.tipe_pesanan', 'custom');
-        $this->db->order_by('tbl_pesanan.tanggal_pesanan', 'DESC');
+        return array_values(array_filter($this->get_riwayat_all($id_user), function ($order) {
+            return $order->tipe_pesanan === 'custom';
+        }));
+    }
 
-        return $this->db->get()->result();
+    public function get_riwayat_request_custom($id_user)
+    {
+        $this->load->model('Request_custom_model', 'request_riwayat_model');
+        $requests = $this->request_riwayat_model->get_riwayat_request($id_user);
+
+        return array_values(array_filter($requests, function ($request) {
+            return empty($request->id_pesanan) || $request->status_dp !== 'berhasil';
+        }));
     }
 
     public function get_riwayat_all($id_user)
     {
         $orders = $this->db
-            ->select('p.*, r.desain_1 AS gambar_desain, r.desain_1, r.desain_2, r.desain_3')
+            ->select("p.*, r.desain_1 AS gambar_desain, r.desain_1, r.desain_2,
+                r.desain_3, r.estimasi_harga, r.diskon_custom, r.uang_muka,
+                r.estimasi_waktu, r.detail_custom, k.kategori_custom, k.gambar_referensi,
+                COALESCE((SELECT SUM(b.jumlah_bayar) FROM tbl_pembayaran b
+                    WHERE b.id_pesanan = p.id_pesanan AND b.status_pembayaran = 'berhasil'
+                    AND b.jenis_pembayaran = 'uang_muka_custom'), 0) AS dp_terbayar,
+                COALESCE((SELECT SUM(b.jumlah_bayar) FROM tbl_pembayaran b
+                    WHERE b.id_pesanan = p.id_pesanan AND b.status_pembayaran = 'berhasil'
+                    AND b.jenis_pembayaran = 'pelunasan_custom'), 0) AS pelunasan_terbayar", FALSE)
             ->from('tbl_pesanan p')
             ->join('tbl_customer c', 'c.id_customer = p.id_customer')
             ->join('tbl_request_custom r', 'r.id_request = p.id_request', 'left')
+            ->join('tbl_custom k', 'k.id_custom = r.id_custom', 'left')
             ->where('c.id_user', $id_user)
+            ->where("(p.tipe_pesanan = 'pakaian_jadi' OR (p.tipe_pesanan = 'custom' AND EXISTS (
+                SELECT 1 FROM tbl_pembayaran dp WHERE dp.id_pesanan = p.id_pesanan
+                AND dp.jenis_pembayaran = 'uang_muka_custom' AND dp.status_pembayaran = 'berhasil'
+            )))", NULL, FALSE)
             ->order_by('p.id_pesanan', 'DESC')
             ->get()->result();
 
@@ -100,6 +118,15 @@ class pesanan_model extends CI_Model {
             $first = isset($order->items[0]) ? $order->items[0] : null;
             $order->nama_pakaian = $first ? $first->nama_pakaian : null;
             $order->foto_4 = $first ? $first->foto_4 : null;
+            if ($order->tipe_pesanan === 'custom') {
+                $order->nama_pakaian = $order->kategori_custom;
+                $order->total_penawaran = $order->estimasi_harga === NULL ? NULL :
+                    round((float) $order->estimasi_harga * (100 - (float) $order->diskon_custom) / 100, 2);
+                $order->total_terbayar = round((float) $order->dp_terbayar + (float) $order->pelunasan_terbayar, 2);
+                $order->sisa_pelunasan = max(0, round((float) $order->total_bayar - $order->total_terbayar, 2));
+                $order->perlu_rekonsiliasi = (float) $order->total_bayar <= 0 ||
+                    ($order->total_penawaran !== NULL && abs((float) $order->total_bayar - $order->total_penawaran) > 0.01);
+            }
         }
         return $orders;
     }
@@ -133,9 +160,7 @@ class pesanan_model extends CI_Model {
             ->get()
             ->row();
     }
-
-    // Dipanggil controller dalam transaksi yang juga menyimpan notifikasi.
-    // UPDATE bersyarat mencegah konfirmasi ganda dan akses pesanan milik orang lain.
+    
     public function konfirmasi_penerimaan($id_pesanan, $id_user)
     {
         if ((int) $id_pesanan <= 0 || (int) $id_user <= 0) {
@@ -185,22 +210,13 @@ class pesanan_model extends CI_Model {
 
     public function get_detail_produk_pesanan($id_pesanan)
     {
-        $this->db->select('
-            tbl_detail_pesanan.*,
-            tbl_pakaian_jadi.nama_pakaian,
-            tbl_pakaian_jadi.ukuran,
-            tbl_pakaian_jadi.foto_4,
-            tbl_request_custom.desain_1 AS gambar_desain,
-            tbl_request_custom.desain_1,
-            tbl_request_custom.desain_2,
-            tbl_request_custom.desain_3
-        ');
-        $this->db->from('tbl_detail_pesanan');
-        $this->db->join('tbl_pakaian_jadi', 'tbl_pakaian_jadi.id_pakaian_jadi = tbl_detail_pesanan.id_pakaian_jadi', 'left');
-        $this->db->join('tbl_request_custom', 'tbl_request_custom.id_request = tbl_detail_pesanan.id_request', 'left');
-        $this->db->where('tbl_detail_pesanan.id_pesanan', $id_pesanan);
-
-        return $this->db->get()->result();
+        return $this->db
+            ->select('d.*, produk.nama_pakaian, produk.ukuran, produk.foto_4')
+            ->from('tbl_detail_pesanan d')
+            ->join('tbl_pakaian_jadi produk', 'produk.id_pakaian_jadi = d.id_pakaian_jadi', 'left')
+            ->where('d.id_pesanan', (int) $id_pesanan)
+            ->order_by('d.id_detail_pesanan', 'ASC')
+            ->get()->result();
     }
 
     public function get_detail_custom($id_pesanan, $id_user)

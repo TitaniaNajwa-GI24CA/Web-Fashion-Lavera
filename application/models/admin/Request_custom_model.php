@@ -13,7 +13,7 @@ class Request_custom_model extends CI_Model {
                 tbl_users.nama_user,
                 tbl_users.no_telepon,
                 tbl_customer.id_customer,
-                tbl_gambar_request.gambar_desain,
+                tbl_request_custom.desain_1 AS gambar_desain,
                 (
                     SELECT COUNT(*)
                     FROM tbl_request_custom rc
@@ -24,7 +24,6 @@ class Request_custom_model extends CI_Model {
             ->join('tbl_customer', 'tbl_customer.id_customer = tbl_request_custom.id_customer')
             ->join('tbl_users', 'tbl_users.id_user = tbl_customer.id_user')
             ->join('tbl_custom', 'tbl_custom.id_custom = tbl_request_custom.id_custom')
-            ->join('tbl_gambar_request', 'tbl_gambar_request.id_request = tbl_request_custom.id_request', 'left')
             ->order_by('tbl_request_custom.id_request', 'DESC')
             ->get()
             ->result();

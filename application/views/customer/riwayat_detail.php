@@ -1,867 +1,971 @@
 <?php $this->load->view('layouts/header');
-    $s = $pesanan->status_pesanan;
-    $p = $pesanan->status_pembayaran ?? 'belum_bayar';
-    $m = $pesanan->metode_pembayaran ?? '';
-    $delivery = $pesanan->metode_pengambilan === 'delivery';
-    $lunas = ($pesanan->status_pelunasan ?? '') === 'lunas' && $p === 'berhasil';
-    $id = (int)$pesanan->id_pesanan;
-    $can_confirm = $delivery && $s === 'dikirim' && $lunas;
-    $success = $this->session->flashdata('penerimaan_success');
-    $error = $this->session->flashdata('error');
-    $steps = ['pending'=>'Pesanan dibuat','diproses'=>'Diproses',($delivery?'dikirim':'siap_diambil')=>($delivery?'Dikirim':'Siap diambil'),'selesai'=>'Selesai'];
-    $stage = array_search($s,array_keys($steps),true);
-    $labels = ['belum_bayar'=>'Belum bayar','menunggu_verifikasi'=>($m==='cash'?'Menunggu pembayaran tunai':'Menunggu verifikasi'),'ditolak'=>'Pembayaran ditolak','berhasil'=>'Pembayaran berhasil'];
-    $money = function($n){return 'Rp '.number_format($n,0,',','.');};
+$s = $pesanan->status_pesanan;
+$p = $pesanan->status_pembayaran ?? 'belum_bayar';
+$m = $pesanan->metode_pembayaran ?? '';
+$delivery = $pesanan->metode_pengambilan === 'delivery';
+$lunas = ($pesanan->status_pelunasan ?? '') === 'lunas' && $p === 'berhasil';
+$id = (int)$pesanan->id_pesanan;
+$can_confirm = $delivery && $s === 'dikirim' && $lunas;
+$success = $this->session->flashdata('penerimaan_success');
+$error = $this->session->flashdata('error');
+$steps = ['pending'=>'Pesanan dibuat','diproses'=>'Diproses',($delivery?'dikirim':'siap_diambil')=>($delivery?'Dikirim':'Siap diambil'),'selesai'=>'Selesai'];
+$stage = array_search($s,array_keys($steps),true);
+$labels = ['belum_bayar'=>'Belum bayar','menunggu_verifikasi'=>($m==='cash'?'Menunggu pembayaran tunai':'Menunggu verifikasi'),'ditolak'=>'Pembayaran ditolak','berhasil'=>'Pembayaran berhasil'];
+$money = function($n){return 'Rp '.number_format($n,0,',','.');};
 ?>
 <style>
-    @import url("https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap");
 
-    .lv-order {
+.lv-order {
 
-        max-width: 1100px;
+    max-width: 1100px;
 
-        margin: 32px auto;
+    margin: 32px auto;
 
-        padding: 0 18px;
+    padding: 0 18px;
 
-        font-family: Lato,Arial,sans-serif;
+    font-family: Lato,Arial,sans-serif;
 
-        color: #503d39;
+    color: #503d39;
 
-    }
+}
 
-    .lv-order * {
+.lv-order * {
 
-        box-sizing: border-box;
+    box-sizing: border-box;
 
-    }
+}
 
-    .lv-order h1 {
+.lv-order h1 {
 
-        font-size: 25px;
+    font-size: 25px;
 
-        margin: 0;
+    margin: 0;
 
-    }
+}
 
-    .lv-order h2 {
+.lv-order h2 {
 
-        font-size: 17px;
+    font-size: 17px;
 
-        margin: 0 0 16px;
+    margin: 0 0 16px;
 
-    }
+}
 
-    .lv-order p {
+.lv-order p {
 
-        margin: 5px 0;
+    margin: 5px 0;
 
-        line-height: 1.5;
+    line-height: 1.5;
 
-    }
+}
 
-    .lv-order a {
+.lv-order a {
 
-        text-decoration: none;
+    text-decoration: none;
 
-    }
+}
 
-    .lv-order .lv-card {
+.lv-order .lv-card {
 
-        background: #fff;
+    background: #fff;
 
-        border: 1px solid #eee2e5;
+    border: 1px solid #eee2e5;
 
-        border-radius: 12px;
+    border-radius: 12px;
 
-        padding: 22px;
+    padding: 22px;
 
-        margin-bottom: 16px;
+    margin-bottom: 16px;
 
-    }
+}
 
-    .lv-order .lv-head,.lv-order .lv-line,.lv-order .lv-item {
+.lv-order .lv-head,.lv-order .lv-line,.lv-order .lv-item {
 
-        display: flex;
+    display: flex;
 
-        align-items: center;
+    align-items: center;
 
-        justify-content: space-between;
+    justify-content: space-between;
 
-        gap: 14px;
+    gap: 14px;
 
-    }
+}
 
-    .lv-order .lv-head {
+.lv-order .lv-head {
 
-        margin-bottom: 20px;
+    margin-bottom: 20px;
 
-        flex-wrap: wrap;
+    flex-wrap: wrap;
 
-    }
+}
 
-    .lv-order .lv-muted {
+.lv-order .lv-muted {
 
-        color: #81716d;
+    color: #81716d;
 
-        font-size: 13px;
+    font-size: 13px;
 
-    }
+}
 
-    .lv-order .lv-status {
+.lv-order .lv-status {
 
-        color: #a35f75;
+    color: #a35f75;
 
-        font-weight: 700;
+    font-weight: 700;
 
-    }
+}
 
-    .lv-order .lv-track {
+.lv-order .lv-track {
 
-        display: flex;
+    display: flex;
 
-        justify-content: space-between;
+    justify-content: space-between;
 
-        margin: 24px 0 8px;
+    margin: 24px 0 8px;
 
-    }
+}
 
-    .lv-order .lv-step {
+.lv-order .lv-step {
 
-        flex: 1;
+    flex: 1;
 
-        text-align: center;
+    text-align: center;
 
-        position: relative;
+    position: relative;
 
-        font-size: 12px;
+    font-size: 12px;
 
-        color: #8b7d79;
+    color: #8b7d79;
 
-    }
+}
 
-    .lv-order .lv-step:before {
+.lv-order .lv-step:before {
 
-        content: "";
+    content: "";
 
-        position: absolute;
+    position: absolute;
 
-        top: 17px;
+    top: 17px;
 
-        left: -50%;
+    left: -50%;
 
-        width: 100%;
+    width: 100%;
 
-        height: 2px;
+    height: 2px;
 
-        background: #eadfe2;
+    background: #eadfe2;
 
-    }
+}
 
-    .lv-order .lv-step:first-child:before {
+.lv-order .lv-step:first-child:before {
 
-        display: none;
+    display: none;
 
-    }
+}
 
-    .lv-order .lv-step.done:before {
+.lv-order .lv-step.done:before {
 
-        background: #b77b90;
+    background: #b77b90;
 
-    }
+}
 
-    .lv-order .lv-dot {
+.lv-order .lv-dot {
 
-        position: relative;
+    position: relative;
 
-        display: flex;
+    display: flex;
 
-        align-items: center;
+    align-items: center;
 
-        justify-content: center;
+    justify-content: center;
 
-        width: 36px;
+    width: 36px;
 
-        height: 36px;
+    height: 36px;
 
-        border: 1px solid #e3d6da;
+    border: 1px solid #e3d6da;
 
-        border-radius: 50%;
+    border-radius: 50%;
 
-        background: #fff;
+    background: #fff;
 
-        margin: 0 auto 8px;
+    margin: 0 auto 8px;
 
-    }
+}
 
-    .lv-order .done .lv-dot {
+.lv-order .done .lv-dot {
 
-        background: #b77b90;
+    background: #b77b90;
 
-        color: white;
+    color: white;
 
-        border-color: #b77b90;
+    border-color: #b77b90;
 
-    }
+}
+
+.lv-order .lv-grid {
+
+    display: grid;
+
+    grid-template-columns: minmax(0,1.7fr) minmax(0,1fr);
+
+    gap: 16px;
+
+    align-items: start;
+
+}
+
+.lv-order .lv-item {
+
+    padding: 14px 0;
+
+    border-bottom: 1px solid #f1e8eb;
+
+}
+
+.lv-order .lv-item:last-child {
+
+    border: 0;
+
+}
+
+.lv-order .lv-item img {
+
+    width: 72px;
+
+    height: 88px;
+
+    object-fit: cover;
+
+    border-radius: 7px;
+
+}
+
+.lv-order .lv-product {
+
+    flex: 1;
+
+    min-width: 0;
+
+}
+
+.lv-order .lv-line {
+
+    margin: 12px 0;
+
+    align-items: flex-start;
+
+}
+
+.lv-order .lv-btn {
+
+    display: inline-block;
+
+    border: 1px solid #b77b90;
+
+    border-radius: 7px;
+
+    padding: 10px 15px;
+
+    color: #a35f75;
+
+    font-size: 14px;
+
+}
+
+.lv-order .lv-primary {
+
+    background: #b77b90;
+
+    color: #fff;
+
+}
+
+.lv-order .lv-actions {
+
+    display: flex;
+
+    gap: 8px;
+
+    flex-wrap: wrap;
+
+    margin-top: 18px;
+
+}
+
+.lv-order .lv-total {
+
+    border-top: 1px solid #eee2e5;
+
+    padding-top: 14px;
+
+    font-size: 18px;
+
+}
+
+.lv-order .lv-wrap {
+
+    overflow-wrap: anywhere;
+
+}
+
+@media (max-width:700px) {
 
     .lv-order .lv-grid {
-
-        display: grid;
-
-        grid-template-columns: minmax(0,1.7fr) minmax(0,1fr);
-
-        gap: 16px;
-
-        align-items: start;
-
+        grid-template-columns: 1fr;
     }
-
+    .lv-order .lv-card {
+        padding: 15px;
+    }
     .lv-order .lv-item {
-
-        padding: 14px 0;
-
-        border-bottom: 1px solid #f1e8eb;
-
+        gap: 9px;
     }
-
-    .lv-order .lv-item:last-child {
-
-        border: 0;
-
-    }
-
     .lv-order .lv-item img {
-
-        width: 72px;
-
-        height: 88px;
-
-        object-fit: cover;
-
-        border-radius: 7px;
-
+        width: 55px;
+        height: 70px;
     }
 
-    .lv-order .lv-product {
+}
 
-        flex: 1;
+.lv-order {
 
-        min-width: 0;
+    max-width: 1180px;
 
-    }
+    margin: 42px auto;
 
-    .lv-order .lv-line {
+    color: #493b38;
 
-        margin: 12px 0;
+}
 
-        align-items: flex-start;
+.lv-order h1 {
 
-    }
+    font-family: "Playfair Display",Georgia,serif;
 
-    .lv-order .lv-btn {
+    font-size: 34px;
 
-        display: inline-block;
+    font-weight: 600;
 
-        border: 1px solid #b77b90;
+}
 
-        border-radius: 7px;
+.lv-order h2 {
 
-        padding: 10px 15px;
+    font-size: 16px;
 
-        color: #a35f75;
+    letter-spacing: .2px;
 
-        font-size: 14px;
+}
 
-    }
+.lv-order .lv-card {
 
-    .lv-order .lv-primary {
+    border-radius: 18px;
 
-        background: #b77b90;
+    padding: 26px;
 
-        color: #fff;
+    box-shadow: 0 8px 30px rgba(95,55,65,.055);
 
-    }
+}
 
-    .lv-order .lv-actions {
+.lv-order>.lv-card {
 
-        display: flex;
+    background: linear-gradient(120deg,#f9e4eb,#fff8f4);
 
-        gap: 8px;
+    border-color: #eed7df;
 
-        flex-wrap: wrap;
+}
 
-        margin-top: 18px;
+.lv-order .lv-status {
 
-    }
+    font-size: 23px;
 
-    .lv-order .lv-total {
+    font-family: "Playfair Display",Georgia,serif;
 
-        border-top: 1px solid #eee2e5;
+}
 
-        padding-top: 14px;
+.lv-order .lv-dot {
 
-        font-size: 18px;
+    width: 46px;
 
-    }
+    height: 46px;
 
-    .lv-order .lv-wrap {
+    font-size: 17px;
 
-        overflow-wrap: anywhere;
+    box-shadow: 0 3px 10px #b77b9018;
 
-    }
+}
 
-    @media (max-width:700px) {
+.lv-order .lv-step:before {
 
-        .lv-order .lv-grid {
-            grid-template-columns: 1fr;
-        }
-        .lv-order .lv-card {
-            padding: 15px;
-        }
-        .lv-order .lv-item {
-            gap: 9px;
-        }
-        .lv-order .lv-item img {
-            width: 55px;
-            height: 70px;
-        }
+    top: 23px;
 
-    }
+}
+
+.lv-order .lv-track {
+
+    margin: 28px 0 20px;
+
+}
+
+.lv-order .lv-grid {
+
+    gap: 22px;
+
+}
+
+.lv-order .lv-item img {
+
+    width: 84px;
+
+    height: 106px;
+
+    border-radius: 12px;
+
+}
+
+.lv-order .lv-btn {
+
+    border-radius: 10px;
+
+    transition: background .2s,transform .2s;
+
+    display: inline-flex;
+
+    align-items: center;
+
+    gap: 8px;
+
+}
+
+.lv-order .lv-btn:hover {
+
+    transform: translateY(-2px);
+
+    background: #f7e7ed;
+
+}
+
+.lv-order .lv-primary:hover {
+
+    background: #96566e;
+
+    color: #fff;
+
+}
+
+.lv-order .lv-total {
+
+    background: #fcf3f6;
+
+    border: 0;
+
+    border-radius: 12px;
+
+    padding: 16px;
+
+}
+
+.lv-order .lv-copy {
+
+    border: 1px solid #e5ccd6;
+
+    background: #fff;
+
+    color: #96566e;
+
+    border-radius: 8px;
+
+    padding: 5px 9px;
+
+    cursor: pointer;
+
+    font: inherit;
+
+    font-size: 12px;
+
+}
+
+.lv-order .lv-resi {
+
+    display: flex;
+
+    gap: 8px;
+
+    align-items: center;
+
+    flex-wrap: wrap;
+
+    justify-content: flex-end;
+
+}
+
+.lv-order .lv-kicker {
+
+    font-size: 11px;
+
+    letter-spacing: 2px;
+
+    text-transform: uppercase;
+
+    color: #a35f75;
+
+    margin-bottom: 7px;
+
+}
+
+.lv-order .lv-step.current .lv-dot {
+
+    outline: 4px solid #e9cbd7;
+
+}
+
+.lv-order .lv-actions a {
+
+    flex: 1;
+
+    justify-content: center;
+
+}
+
+.lv-order .lv-note {
+
+    background: #faf3f5;
+
+    padding: 12px;
+
+    border-radius: 10px;
+
+    margin-top: 15px !important;
+
+}
+
+@media (max-width:700px) {
 
     .lv-order {
-
-        max-width: 1180px;
-
-        margin: 42px auto;
-
-        color: #493b38;
-
+        margin: 22px auto;
+        padding: 0 12px;
     }
-
     .lv-order h1 {
-
-        font-family: "Playfair Display",Georgia,serif;
-
-        font-size: 34px;
-
-        font-weight: 600;
-
+        font-size: 27px;
     }
-
-    .lv-order h2 {
-
-        font-size: 16px;
-
-        letter-spacing: .2px;
-
-    }
-
     .lv-order .lv-card {
-
-        border-radius: 18px;
-
-        padding: 26px;
-
-        box-shadow: 0 8px 30px rgba(95,55,65,.055);
-
+        padding: 18px;
     }
-
-    .lv-order>.lv-card {
-
-        background: linear-gradient(120deg,#f9e4eb,#fff8f4);
-
-        border-color: #eed7df;
-
-    }
-
     .lv-order .lv-status {
-
-        font-size: 23px;
-
-        font-family: "Playfair Display",Georgia,serif;
-
+        font-size: 20px;
     }
-
     .lv-order .lv-dot {
-
-        width: 46px;
-
-        height: 46px;
-
-        font-size: 17px;
-
-        box-shadow: 0 3px 10px #b77b9018;
-
+        width: 36px;
+        height: 36px;
+        font-size: 14px;
     }
-
     .lv-order .lv-step:before {
-
-        top: 23px;
-
+        top: 18px;
     }
-
-    .lv-order .lv-track {
-
-        margin: 28px 0 20px;
-
-    }
-
-    .lv-order .lv-grid {
-
-        gap: 22px;
-
-    }
-
     .lv-order .lv-item img {
-
-        width: 84px;
-
-        height: 106px;
-
-        border-radius: 12px;
-
+        width: 64px;
+        height: 80px;
     }
+    .lv-order .lv-grid {
+        gap: 0;
+    }
+
+}
+
+@media (prefers-reduced-motion:reduce) {
 
     .lv-order .lv-btn {
-
-        border-radius: 10px;
-
-        transition: background .2s,transform .2s;
-
-        display: inline-flex;
-
-        align-items: center;
-
-        gap: 8px;
-
+        transition: none;
     }
 
-    .lv-order .lv-btn:hover {
+}
 
-        transform: translateY(-2px);
+.lv-order .lv-receive {
 
-        background: #f7e7ed;
+    display: flex;
 
-    }
+    align-items: center;
 
-    .lv-order .lv-primary:hover {
+    justify-content: space-between;
 
-        background: #96566e;
+    gap: 16px;
 
-        color: #fff;
+    background: #ffffffb8;
 
-    }
+    border: 1px solid #ead4dd;
 
-    .lv-order .lv-total {
+    border-radius: 14px;
 
-        background: #fcf3f6;
+    padding: 16px;
 
-        border: 0;
+    margin-top: 18px;
 
-        border-radius: 12px;
+}
 
-        padding: 16px;
+.lv-order button.lv-btn {
 
-    }
+    cursor: pointer;
 
-    .lv-order .lv-copy {
+    font-family: inherit;
 
-        border: 1px solid #e5ccd6;
+    font-weight: 700;
 
-        background: #fff;
+}
 
-        color: #96566e;
+.lv-order .lv-feedback {
 
-        border-radius: 8px;
+    padding: 14px 18px;
 
-        padding: 5px 9px;
+    border-radius: 12px;
 
-        cursor: pointer;
+    margin-bottom: 16px;
 
-        font: inherit;
+    background: #edf5ef;
 
-        font-size: 12px;
+    color: #356047;
 
-    }
+}
 
-    .lv-order .lv-resi {
+.lv-order .lv-feedback-error {
 
-        display: flex;
+    background: #fff0ef;
 
-        gap: 8px;
+    color: #963f42;
 
-        align-items: center;
+}
 
-        flex-wrap: wrap;
+.lv-order dialog {
 
-        justify-content: flex-end;
+    border: 1px solid #ead4dd;
 
-    }
+    border-radius: 22px;
 
-    .lv-order .lv-kicker {
+    padding: 28px;
 
-        font-size: 11px;
+    width: min(420px,calc(100% - 32px));
 
-        letter-spacing: 2px;
+    color: #493b38;
 
-        text-transform: uppercase;
+    text-align: center;
 
-        color: #a35f75;
+    box-shadow: 0 18px 70px #493b3833;
 
-        margin-bottom: 7px;
+}
 
-    }
+.lv-order dialog::backdrop {
 
-    .lv-order .lv-step.current .lv-dot {
+    background: #493b3866;
 
-        outline: 4px solid #e9cbd7;
+}
 
-    }
+.lv-order .lv-dialog-icon {
 
-    .lv-order .lv-actions a {
+    display: grid;
 
-        flex: 1;
+    place-items: center;
 
-        justify-content: center;
+    width: 64px;
 
-    }
+    height: 64px;
 
-    .lv-order .lv-note {
+    border-radius: 50%;
 
-        background: #faf3f5;
+    background: #f9e4eb;
 
-        padding: 12px;
+    color: #a35f75;
 
-        border-radius: 10px;
+    font-size: 25px;
 
-        margin-top: 15px !important;
+    margin: 0 auto 16px;
 
-    }
+}
 
-    @media (max-width:700px) {
+.lv-order dialog h2 {
 
-        .lv-order {
-            margin: 22px auto;
-            padding: 0 12px;
-        }
-        .lv-order h1 {
-            font-size: 27px;
-        }
-        .lv-order .lv-card {
-            padding: 18px;
-        }
-        .lv-order .lv-status {
-            font-size: 20px;
-        }
-        .lv-order .lv-dot {
-            width: 36px;
-            height: 36px;
-            font-size: 14px;
-        }
-        .lv-order .lv-step:before {
-            top: 18px;
-        }
-        .lv-order .lv-item img {
-            width: 64px;
-            height: 80px;
-        }
-        .lv-order .lv-grid {
-            gap: 0;
-        }
+    font-family: "Playfair Display",Georgia,serif;
 
-    }
+    font-size: 24px;
 
-    @media (prefers-reduced-motion:reduce) {
+}
 
-        .lv-order .lv-btn {
-            transition: none;
-        }
+.lv-order dialog .lv-actions {
 
-    }
+    justify-content: center;
+
+}
+
+.lv-order dialog .lv-btn {
+
+    background: #fff;
+
+}
+
+.lv-order dialog .lv-primary {
+
+    background: #b77b90;
+
+}
+
+.lv-order dialog .lv-primary:hover {
+
+    background: #96566e;
+
+}
+
+@media (max-width:700px) {
 
     .lv-order .lv-receive {
-
-        display: flex;
-
-        align-items: center;
-
-        justify-content: space-between;
-
-        gap: 16px;
-
-        background: #ffffffb8;
-
-        border: 1px solid #ead4dd;
-
-        border-radius: 14px;
-
-        padding: 16px;
-
-        margin-top: 18px;
-
+        align-items: stretch;
+        flex-direction: column;
     }
-
-    .lv-order button.lv-btn {
-
-        cursor: pointer;
-
-        font-family: inherit;
-
-        font-weight: 700;
-
-    }
-
-    .lv-order .lv-feedback {
-
-        padding: 14px 18px;
-
-        border-radius: 12px;
-
-        margin-bottom: 16px;
-
-        background: #edf5ef;
-
-        color: #356047;
-
-    }
-
-    .lv-order .lv-feedback-error {
-
-        background: #fff0ef;
-
-        color: #963f42;
-
-    }
-
-    .lv-order dialog {
-
-        border: 1px solid #ead4dd;
-
-        border-radius: 22px;
-
-        padding: 28px;
-
-        width: min(420px,calc(100% - 32px));
-
-        color: #493b38;
-
-        text-align: center;
-
-        box-shadow: 0 18px 70px #493b3833;
-
-    }
-
-    .lv-order dialog::backdrop {
-
-        background: #493b3866;
-
-    }
-
-    .lv-order .lv-dialog-icon {
-
-        display: grid;
-
-        place-items: center;
-
-        width: 64px;
-
-        height: 64px;
-
-        border-radius: 50%;
-
-        background: #f9e4eb;
-
-        color: #a35f75;
-
-        font-size: 25px;
-
-        margin: 0 auto 16px;
-
-    }
-
-    .lv-order dialog h2 {
-
-        font-family: "Playfair Display",Georgia,serif;
-
-        font-size: 24px;
-
-    }
-
-    .lv-order dialog .lv-actions {
-
+    .lv-order .lv-receive button {
         justify-content: center;
-
     }
 
-    .lv-order dialog .lv-btn {
+}
 
-        background: #fff;
+/* Layout and typography refinement */
 
-    }
+.lv-order {
 
-    .lv-order dialog .lv-primary {
+    margin: 0 auto 48px;
 
-        background: #b77b90;
+    padding: 44px 24px 0;
 
-    }
+    font-family: "Lato",sans-serif;
 
-    .lv-order dialog .lv-primary:hover {
+}
 
-        background: #96566e;
+.lv-order .lv-head {
 
-    }
+    margin-bottom: 26px;
 
-    @media (max-width:700px) {
+    align-items: flex-end;
 
-        .lv-order .lv-receive {
-            align-items: stretch;
-            flex-direction: column;
-        }
-        .lv-order .lv-receive button {
-            justify-content: center;
-        }
+}
 
-    }
+.lv-order .lv-head a {
 
-    /* Layout and typography refinement */
+    display: inline-flex;
+
+    align-items: center;
+
+    margin-bottom: 20px;
+
+}
+
+.lv-order .lv-kicker {
+
+    margin-bottom: 8px;
+
+}
+
+.lv-order h1,.lv-order h2,.lv-order .lv-status {
+
+    font-family: "Playfair Display",Georgia,serif;
+
+}
+
+.lv-order h2 {
+
+    font-size: 21px;
+
+    font-weight: 600;
+
+    margin-bottom: 20px;
+
+}
+
+.lv-order .lv-grid {
+
+    align-items: stretch;
+
+    gap: 22px;
+
+}
+
+.lv-order .lv-grid>div {
+
+    min-width: 0;
+
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 16px;
+
+}
+
+.lv-order .lv-grid>div>.lv-card {
+
+    margin-bottom: 0;
+
+}
+
+.lv-order .lv-grid>div:last-child>.lv-card {
+
+    flex: 1;
+
+    display: flex;
+
+    flex-direction: column;
+
+}
+
+.lv-order .lv-grid>div:last-child .lv-actions {
+
+    margin-top: auto;
+
+    padding-top: 22px;
+
+}
+
+.lv-order .lv-grid>div:last-child .lv-total {
+
+    margin-top: 20px;
+
+}
+
+.lv-order .lv-btn,.lv-order .lv-copy {
+
+    font-family: "Lato",sans-serif;
+
+}
+
+@media (max-width:700px) {
 
     .lv-order {
-
-        margin: 0 auto 48px;
-
-        padding: 44px 24px 0;
-
-        font-family: "Lato",sans-serif;
-
+        padding: 28px 14px 0;
+        margin-bottom: 28px;
     }
-
-    .lv-order .lv-head {
-
-        margin-bottom: 26px;
-
-        align-items: flex-end;
-
-    }
-
-    .lv-order .lv-head a {
-
-        display: inline-flex;
-
-        align-items: center;
-
-        margin-bottom: 20px;
-
-    }
-
-    .lv-order .lv-kicker {
-
-        margin-bottom: 8px;
-
-    }
-
-    .lv-order h1,.lv-order h2,.lv-order .lv-status {
-
-        font-family: "Playfair Display",Georgia,serif;
-
-    }
-
-    .lv-order h2 {
-
-        font-size: 21px;
-
-        font-weight: 600;
-
-        margin-bottom: 20px;
-
-    }
-
     .lv-order .lv-grid {
-
-        align-items: stretch;
-
-        gap: 22px;
-
-    }
-
-    .lv-order .lv-grid>div {
-
-        min-width: 0;
-
-        display: flex;
-
-        flex-direction: column;
-
         gap: 16px;
-
+    }
+    .lv-order h2 {
+        font-size: 19px;
+    }
+    .lv-order .lv-head a {
+        margin-bottom: 14px;
     }
 
-    .lv-order .lv-grid>div>.lv-card {
+}
 
-        margin-bottom: 0;
+/* Background halaman, menggunakan aset asli Lavéra. */
 
-    }
+.lv-page {
 
-    .lv-order .lv-grid>div:last-child>.lv-card {
+    background: url("<?= base_url('assets/img/background.png') ?>") center top / cover no-repeat;
 
-        flex: 1;
+    min-height: 100vh;
 
-        display: flex;
+    display: flow-root;
 
-        flex-direction: column;
+    padding-bottom: 32px;
 
-    }
+}
 
-    .lv-order .lv-grid>div:last-child .lv-actions {
+/* Modal konfirmasi penerimaan: posisi dan tampilan terisolasi. */
+.lv-order #lv-receive-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(440px, calc(100% - 32px));
+    height: fit-content;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    padding: 28px 24px;
+    background: #fffaf9;
+    text-align: center;
+    transform: none;
+}
+.lv-order #lv-receive-dialog::backdrop {
+    background: rgba(65, 42, 39, .30);
+    -webkit-backdrop-filter: blur(7px);
+    backdrop-filter: blur(7px);
+}
+.lv-order #lv-receive-dialog form {
+    display: block;
+    width: 100%;
+    margin: 22px 0 0;
+    padding: 0;
+}
+.lv-order #lv-receive-dialog .lv-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+}
+.lv-order #lv-receive-dialog .lv-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    margin: 0;
+    padding: 12px 8px;
+    border: 1px solid #dcb3c1;
+    border-radius: 12px;
+    background: #fff;
+    color: #a05e77;
+    font-family: Lato, Arial, sans-serif;
+    font-weight: 700;
+}
+.lv-order #lv-receive-dialog .lv-primary {
+    background: linear-gradient(135deg, #df95af, #bc806c);
+    border-color: transparent;
+    color: #fff;
+}
+.lv-order #lv-receive-dialog .lv-btn:hover { filter: brightness(.96); }
 
-        margin-top: auto;
 
-        padding-top: 22px;
+/* Override khusus modal: tidak bergantung pada wrapper halaman. */
+html body dialog#lv-receive-dialog[open] {
+    position: fixed !important;
+    inset: 50% auto auto 50% !important;
+    transform: translate(-50%, -50%) !important;
+    margin: 0 !important;
+    width: min(440px, calc(100vw - 32px)) !important;
+    height: auto !important;
+    max-height: calc(100vh - 32px) !important;
+    box-sizing: border-box !important;
+    overflow-y: auto !important;
+}
+html body dialog#lv-receive-dialog::backdrop {
+    background: rgba(65, 42, 39, .30) !important;
+    -webkit-backdrop-filter: blur(7px) !important;
+    backdrop-filter: blur(7px) !important;
+}
+html body:has(dialog#lv-receive-dialog[open]) {
+    overflow: hidden !important;
+}
 
-    }
 
-    .lv-order .lv-grid>div:last-child .lv-total {
+/* Tombol nota penjualan: selebar kedua tombol dokumen. */
+.lv-order .lv-nota-btn {
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
+    justify-content: center;
+    align-items: center;
+    margin-top: 12px;
+    min-height: 46px;
+    padding: 12px 16px;
+    background: #f8e7ed;
+    border: 1px solid #dfb9c7;
+    color: #92566e;
+    text-align: center;
+    text-decoration: none;
+}
+.lv-order .lv-nota-btn:hover {
+    background: #f1d9e3;
+    color: #784459;
+}
 
-        margin-top: 20px;
-
-    }
-
-    .lv-order .lv-btn,.lv-order .lv-copy {
-
-        font-family: "Lato",sans-serif;
-
-    }
-
-    @media (max-width:700px) {
-
-        .lv-order {
-            padding: 28px 14px 0;
-            margin-bottom: 28px;
-        }
-        .lv-order .lv-grid {
-            gap: 16px;
-        }
-        .lv-order h2 {
-            font-size: 19px;
-        }
-        .lv-order .lv-head a {
-            margin-bottom: 14px;
-        }
-
-    }
-
-    /* Background halaman, menggunakan aset asli Lavéra. */
-
-    .lv-page {
-
-        background: url("<?= base_url('assets/img/background.png') ?>") center top / cover no-repeat;
-
-        min-height: 100vh;
-
-        display: flow-root;
-
-        padding-bottom: 32px;
-
-    }
 </style>
 <div class="lv-page">
     <main class="lv-order">
@@ -945,7 +1049,7 @@
                 Apakah pesananmu sudah diterima dalam kondisi baik dan sesuai?
             </p>
             <p class="lv-muted">
-                Setelah dikonfirmasi, pesanan akan selesai dan nota penjualan tersedia melalui notifikasi.
+                Setelah dikonfirmasi, pesanan akan selesai dan nota penjualan tersedia melalui detail pesanan dan notifikasi.
             </p>
             <form method="post" action="<?= site_url('pesanan/konfirmasi_penerimaan') ?>" id="lv-receive-form">
                 <?php if($this->config->item('csrf_protection')): ?>
@@ -1095,9 +1199,9 @@
             <?php endif; ?>
         </div>
         <?php if($s==='selesai'&&$lunas): ?>
-            <p class="lv-muted lv-note">
-                Nota penjualan tersedia melalui notifikasi Pesanan Selesai.
-            </p>
+            <a class="lv-btn lv-nota-btn" href="<?= site_url('pesanan/nota_pakaian_jadi/'.$id) ?>">
+                Lihat Nota Penjualan
+            </a>
         <?php endif; ?>
     </section>
 </div>
