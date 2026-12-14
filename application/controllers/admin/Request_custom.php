@@ -1,7 +1,8 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
-class Request_custom extends CI_Controller {
+class Request_custom extends CI_Controller
+{
 
     public function __construct()
     {
@@ -10,7 +11,8 @@ class Request_custom extends CI_Controller {
         $this->load->model('admin/Request_custom_model');
         $this->load->model('admin/Dashboard_model', 'dashboard_model');
 
-        if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'admin'){
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'admin') {
             redirect('staff-login');
         }
     }
@@ -32,115 +34,131 @@ class Request_custom extends CI_Controller {
 
     public function update()
     {
-        $id_request = $this->input->post('id_request', true);
-        $estimasi_harga = $this->input->post('estimasi_harga', true);
-        $uang_muka = round($estimasi_harga * 0.5);
-        $request_lama = $this->Request_custom_model->get_by_id($id_request);
-
-        if(!$request_lama){
-            show_404();
+        if ($this->input->method(TRUE) !== 'POST') {
+            show_error('Metode tidak diizinkan.', 405);
+            return;
         }
 
-        $data = [
-            'estimasi_harga' => $estimasi_harga,
-            'uang_muka'      => $uang_muka,
-            'diskon_custom'  => $this->input->post('diskon_custom', true),
-            'status_request' => $this->input->post('status_request', true)
-        ];
+        $id_request = filter_var(
+            $this->input->post('id_request'),
+            FILTER_VALIDATE_INT
+        );
+        $status = $this->input->post('status_request', TRUE);
 
-        $this->Request_custom_model->update($id_request, $data);
+        if (!$id_request || $id_request < 1 ||
+            !in_array($status, array('Disetujui', 'Ditolak'), TRUE)) {
+            $this->kembali(FALSE, 'Data validasi tidak valid.');
+            return;
+        }
 
-        if($data['status_request'] == 'Disetujui'){
-        $cek_pesanan = $this->Request_custom_model
-            ->cek_pesanan_request($id_request);
+        $model = $this->Request_custom_model;
+        $data = array('status_request' => $status);
+        $penawaran = NULL;
 
-            if(!$cek_pesanan){
+        if ($status === 'Disetujui') {
+            $penawaran = $model->hitung_penawaran(
+                $this->input->post('estimasi_harga'),
+                $this->input->post('diskon_custom'),
+                $this->input->post('uang_muka')
+            );
 
-                $kode_pesanan = 'PSN-CUS-' . date('YmdHis');
+            $hari = filter_var(
+                $this->input->post('estimasi_waktu'),
+                FILTER_VALIDATE_INT
+            );
 
-                $data_pesanan = [
-                    'id_customer'        => $request_lama->id_customer,
-                    'id_request'         => $id_request,
-                    'kode_pesanan'       => $kode_pesanan,
-                    'total_bayar'        => $data['estimasi_harga'],
-                    'tipe_pesanan'       => 'custom',
-                    'status_pesanan'     => 'pending',
-                    'metode_pengambilan' => 'delivery',
-                    'alamat_pengiriman'  => NULL,
-                    'ekspedisi'          => NULL,
-                    'metode_pembayaran'  => NULL
-                ];
+            if (!$penawaran || !$hari || $hari < 1 || $hari > 3650) {
+                $this->kembali(FALSE, 'Periksa harga, diskon, uang muka dan estimasi waktu produksi.');
+                return;
+            }
 
-                $id_pesanan = $this->Request_custom_model
-                    ->insert_pesanan($data_pesanan);
+            $data['estimasi_harga'] = $penawaran['estimasi_harga'];
+            $data['diskon_custom'] = $penawaran['diskon_custom'];
+            $data['uang_muka'] = $penawaran['uang_muka'];
+            $data['estimasi_waktu'] = $hari;
+        }
 
-                $data_pembayaran = [
-                    'id_pesanan'         => $id_pesanan,
-                    'id_request'         => $id_request,
-                    'kode_pembayaran'    => 'BYR-DP-' . date('YmdHis'),
-                    'jenis_pembayaran'   => 'uang_muka_custom',
-                    'metode_pembayaran'  => NULL,
-                    'jumlah_bayar'       => $data['uang_muka'],
-                    'bukti_pembayaran'   => NULL,
-                    'status_pembayaran'  => 'belum_bayar'
-                ];
+        $this->db->trans_begin();
 
-                $this->Request_custom_model
-                    ->insert_pembayaran($data_pembayaran);
+        $locked = $model->lock_request($id_request);
+
+        if (!$locked || $locked->status_request !== 'Pending' ||
+            $model->cek_pesanan_request($id_request) ||
+            $model->get_tagihan_dp($id_request)) {
+            $this->db->trans_rollback();
+            $this->kembali(FALSE, 'Request tidak ditemukan atau sudah divalidasi.');
+            return;
+        }
+
+        $request = $model->get_by_id($id_request);
+
+        if (!$request || empty($request->id_user) ||
+            !$model->update($id_request, $data)) {
+            $this->db->trans_rollback();
+            $this->kembali(FALSE, 'Gagal menyimpan validasi request.');
+            return;
+        }
+
+        $id_pembayaran = NULL;
+
+        if ($status === 'Disetujui') {
+            $id_pembayaran = $model->buat_tagihan_dp(
+                $id_request,
+                $penawaran['uang_muka']
+            );
+
+            if (!$id_pembayaran) {
+                $this->db->trans_rollback();
+                $this->kembali(FALSE, 'Gagal menerbitkan tagihan uang muka.');
+                return;
             }
         }
 
-        if($request_lama->status_request != $data['status_request']){
+        $disetujui = $status === 'Disetujui';
 
-            $id_pesanan_notif = NULL;
-            $id_pembayaran_notif = NULL;
+        $notifikasi = array(
+            'id_user'          => (int) $request->id_user,
+            'id_pesanan'       => NULL,
+            'id_pembayaran'    => $id_pembayaran,
+            'id_request'       => (int) $id_request,
+            'target_role'      => 'customer',
+            'jenis_notifikasi' => $disetujui ? 'request_disetujui' : 'request_ditolak',
+            'judul_notifikasi' => $disetujui ? 'Request Custom Disetujui' : 'Request Custom Ditolak',
+            'pesan_notifikasi' => 'Request custom kategori ' .
+                $request->kategori_custom .
+                ($disetujui
+                    ? ' telah disetujui. Silakan cek tagihan uang muka kamu.'
+                    : ' belum dapat disetujui. Silakan cek detail request kamu.'),
+            'status_baca'      => 'belum_dibaca'
+        );
 
-            if($data['status_request'] == 'Disetujui'){
-
-                $pesanan_notif = $this->Request_custom_model
-                    ->cek_pesanan_request($id_request);
-
-                if($pesanan_notif){
-
-                    $id_pesanan_notif = $pesanan_notif->id_pesanan;
-
-                    $pembayaran_dp = $this->Request_custom_model
-                        ->get_pembayaran_dp($id_pesanan_notif);
-
-                    if($pembayaran_dp){
-
-                        $id_pembayaran_notif =
-                            $pembayaran_dp->id_pembayaran;
-                    }
-                }
-            }
-
-            $this->Request_custom_model->insert_notifikasi([
-
-                'id_customer'      => $request_lama->id_customer,
-                'id_pesanan'       => $id_pesanan_notif,
-                'id_pembayaran'    => $id_pembayaran_notif,
-                'id_request'       => $id_request,
-                'target_role'      => 'customer',
-                'jenis_notifikasi' => 'konfirmasi_request',
-                'judul_notifikasi' => 'Konfirmasi Request Custom',
-
-                'pesan_notifikasi' =>
-                    'Request custom untuk kategori ' .
-                    $request_lama->kategori_custom .
-                    ' telah dikonfirmasi admin dengan status ' .
-                    $data['status_request'] .
-                    (
-                        $data['status_request'] == 'Disetujui'
-                        ? '. Silakan cek tagihan uang muka kamu.'
-                        : '. Silakan cek informasi request custom kamu.'
-                    ),
-
-                'status_baca' => 'belum_dibaca'
-            ]);
+        if (!$model->insert_notifikasi($notifikasi) ||
+            $this->db->trans_status() === FALSE) {
+            $this->db->trans_rollback();
+            $this->kembali(FALSE, 'Gagal menyimpan notifikasi. Validasi dibatalkan.');
+            return;
         }
 
-        $this->session->set_flashdata('success', 'Request custom berhasil diperbarui.');
+        if (!$this->db->trans_commit()) {
+            $this->kembali(FALSE, 'Gagal menyelesaikan transaksi validasi.');
+            return;
+        }
+
+        $this->kembali(
+            TRUE,
+            $disetujui
+                ? 'Request disetujui dan tagihan uang muka berhasil diterbitkan.'
+                : 'Request custom berhasil ditolak.'
+        );
+    }
+
+    private function kembali($berhasil, $pesan)
+    {
+        $this->session->set_flashdata(
+            $berhasil ? 'success' : 'error',
+            $pesan
+        );
+
         redirect('admin/request-custom');
     }
 

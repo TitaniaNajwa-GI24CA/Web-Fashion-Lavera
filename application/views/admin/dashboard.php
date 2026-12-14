@@ -132,6 +132,30 @@
             color: #a65d74;
             font-weight: 600;
         }
+        /* Batasi tinggi daftar; judul dan jumlah notifikasi tetap terlihat. */
+        .dashboard-notification .lv-notif-list {
+            max-height: 350px;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 3px 8px 3px 3px;
+            scrollbar-width: thin;
+            scrollbar-color: #b77b90 #f8f0f3;
+        }
+
+        .dashboard-notification .lv-notif-list::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .dashboard-notification .lv-notif-list::-webkit-scrollbar-track {
+            background: #f8f0f3;
+            border-radius: 10px;
+        }
+
+        .dashboard-notification .lv-notif-list::-webkit-scrollbar-thumb {
+            background: #b77b90;
+            border-radius: 10px;
+        }
     </style>
 
     <div class="dashboard-notification">
@@ -146,51 +170,53 @@
             <?php endif; ?>
         </div>
 
-        <?php if(!empty($notifikasi)): ?>
-            <?php foreach($notifikasi as $n): ?>
+        <div class="lv-notif-list" role="region" aria-label="Daftar notifikasi Admin" tabindex="0">
+            <?php if(!empty($notifikasi)): ?>
+                <?php foreach($notifikasi as $n): ?>
 
-                <?php $belum_dibaca = $n->status_baca === 'belum_dibaca'; ?>
+                    <?php $belum_dibaca = $n->status_baca === 'belum_dibaca'; ?>
 
-                <a
-                    class="notif-item lv-notif-link <?= $belum_dibaca ? 'lv-notif-unread' : 'lv-notif-read'; ?>"
-                    href="<?= html_escape(site_url('admin/dashboard/baca_notifikasi/' . (int) $n->id_notifikasi)); ?>"
-                >
+                    <a
+                        class="notif-item lv-notif-link <?= $belum_dibaca ? 'lv-notif-unread' : 'lv-notif-read'; ?>"
+                        href="<?= html_escape(site_url('admin/dashboard/baca_notifikasi/' . (int) $n->id_notifikasi)); ?>"
+                    >
+                        <div class="notif-icon">
+                            <i class="fa-regular fa-bell"></i>
+                        </div>
+
+                        <div class="lv-notif-content">
+                            <h4>
+                                <?= html_escape($n->judul_notifikasi); ?>
+
+                                <?php if ($belum_dibaca): ?>
+                                    <span class="lv-notif-dot" aria-hidden="true"></span>
+                                <?php endif; ?>
+                            </h4>
+
+                            <p><?= html_escape($n->pesan_notifikasi); ?></p>
+
+                            <span class="lv-notif-status">
+                                <?= $belum_dibaca ? 'Baru' : 'Sudah dibaca'; ?>
+                            </span>
+                        </div>
+                    </a>
+
+                <?php endforeach; ?>
+            <?php else: ?>
+
+                <div class="notif-item">
                     <div class="notif-icon">
-                        <i class="fa-regular fa-bell"></i>
+                        <i class="fa-regular fa-bell-slash"></i>
                     </div>
 
-                    <div class="lv-notif-content">
-                        <h4>
-                            <?= html_escape($n->judul_notifikasi); ?>
-
-                            <?php if ($belum_dibaca): ?>
-                                <span class="lv-notif-dot" aria-hidden="true"></span>
-                            <?php endif; ?>
-                        </h4>
-
-                        <p><?= html_escape($n->pesan_notifikasi); ?></p>
-
-                        <span class="lv-notif-status">
-                            <?= $belum_dibaca ? 'Baru' : 'Sudah dibaca'; ?>
-                        </span>
+                    <div>
+                        <h4>Tidak ada notifikasi</h4>
+                        <p>Belum ada notifikasi baru untuk admin.</p>
                     </div>
-                </a>
-
-            <?php endforeach; ?>
-        <?php else: ?>
-
-            <div class="notif-item">
-                <div class="notif-icon">
-                    <i class="fa-regular fa-bell-slash"></i>
                 </div>
 
-                <div>
-                    <h4>Tidak ada notifikasi</h4>
-                    <p>Belum ada notifikasi baru untuk admin.</p>
-                </div>
-            </div>
-
-        <?php endif; ?>
+            <?php endif; ?>
+        </div>
 
     </div>
 

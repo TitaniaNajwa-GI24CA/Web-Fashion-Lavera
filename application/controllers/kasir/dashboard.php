@@ -9,6 +9,7 @@ class dashboard extends CI_Controller
         parent::__construct();
 
         $this->load->model('kasir/dashboard_kasir_model');
+        $this->load->model('Notifikasi_model');
 
         if ($this->session->userdata('login') != TRUE ||
             $this->session->userdata('role') !== 'kasir') { 
@@ -39,10 +40,10 @@ class dashboard extends CI_Controller
             $this->dashboard_kasir_model->grafik_pembayaran();
 
         $data['notifikasi'] =
-            $this->dashboard_kasir_model->get_notifikasi_kasir($id_user);
+            $this->Notifikasi_model->get_all_staff($id_user, 'kasir');
 
         $data['jumlah_notifikasi_baru'] =
-            $this->dashboard_kasir_model->jumlah_notifikasi_baru();
+            $this->Notifikasi_model->count_unread_staff($id_user, 'kasir');
 
         $this->load->view('kasir/layouts/header');
         $this->load->view('kasir/layouts/sidebar');
@@ -61,12 +62,9 @@ class dashboard extends CI_Controller
             return;
         }
 
-        $notifikasi = $this->db
-            ->where('id_notifikasi', (int) $id_notifikasi)
-            ->where('id_user', $id_user)
-            ->where('target_role', 'kasir')
-            ->get('tbl_notifikasi')
-            ->row();
+        $notifikasi = $this->Notifikasi_model->get_detail_staff(
+            (int) $id_notifikasi, $id_user, 'kasir'
+        );
 
         if (!$notifikasi) {
             show_404();
@@ -75,31 +73,23 @@ class dashboard extends CI_Controller
 
         $tujuan = 'kasir/dashboard';
 
-        if (!empty($notifikasi->id_pembayaran)) {
-            $pembayaran = $this->db
-                ->where('id_pembayaran', (int) $notifikasi->id_pembayaran)
-                ->get('tbl_pembayaran')
-                ->row();
+        // DP custom dapat memiliki id_pesanan NULL sebelum verifikasi.
+        // Redirect berdasarkan jenis pembayaran, bukan keberadaan pesanan.
+        $halaman = [
+            'pembayaran_pakaian_jadi' => 'kasir/pembayaran-pakaian-jadi',
+            'uang_muka_custom'       => 'kasir/pembayaran-dp-custom',
+            'pelunasan_custom'       => 'kasir/pelunasan-custom'
+        ];
 
-            if ($pembayaran) {
-                $halaman = [
-                    'pembayaran_pakaian_jadi' => 'kasir/pembayaran-pakaian-jadi',
-                    'uang_muka_custom'       => 'kasir/pembayaran-dp-custom',
-                    'pelunasan_custom'       => 'kasir/pelunasan-custom'
-                ];
-
-                if (isset($halaman[$pembayaran->jenis_pembayaran])) {
-                    $tujuan = $halaman[$pembayaran->jenis_pembayaran]
-                        . '?id_pembayaran=' . (int) $pembayaran->id_pembayaran;
-                }
-            }
+        if (!empty($notifikasi->id_pembayaran) &&
+            isset($halaman[$notifikasi->jenis_pembayaran])) {
+            $tujuan = $halaman[$notifikasi->jenis_pembayaran]
+                . '?id_pembayaran=' . (int) $notifikasi->id_pembayaran;
         }
 
-        $berhasil = $this->db
-            ->where('id_notifikasi', (int) $id_notifikasi)
-            ->where('id_user', $id_user)
-            ->where('target_role', 'kasir')
-            ->update('tbl_notifikasi', ['status_baca' => 'dibaca']);
+        $berhasil = $this->Notifikasi_model->mark_staff_as_read(
+            (int) $id_notifikasi, $id_user, 'kasir'
+        );
 
         if (!$berhasil) {
             show_error('Status baca notifikasi gagal diperbarui.', 500);

@@ -109,4 +109,66 @@ class Request_custom_model extends CI_Model {
             ->join('tbl_pembayaran b', "b.id_pembayaran = (SELECT MAX(b2.id_pembayaran) FROM tbl_pembayaran b2 WHERE b2.id_request = r.id_request AND b2.jenis_pembayaran = 'uang_muka_custom')", 'left', FALSE)
             ->where('c.id_user', (int) $id_user);
     }
+    // Invoice DP dapat diakses sebelum pesanan terbentuk.
+    public function get_invoice_dp($id_request, $id_user)
+    {
+        return $this->db
+            ->select('r.*, k.kategori_custom, u.nama_user, u.email,
+                u.no_telepon, b.id_pembayaran, b.id_pesanan,
+                b.kode_pembayaran, b.jumlah_bayar AS nominal_invoice_dp,
+                b.status_pembayaran AS status_dp, b.metode_pembayaran,
+                b.tanggal_invoice, b.tanggal_pembayaran, b.tanggal_verifikasi,
+                ROUND(r.estimasi_harga * r.diskon_custom / 100, 2) AS potongan,
+                r.estimasi_harga - ROUND(r.estimasi_harga * r.diskon_custom / 100, 2) AS total_setelah_diskon', FALSE)
+            ->from('tbl_request_custom r')
+            ->join('tbl_customer c', 'c.id_customer = r.id_customer')
+            ->join('tbl_users u', 'u.id_user = c.id_user')
+            ->join('tbl_custom k', 'k.id_custom = r.id_custom')
+            ->join('tbl_pembayaran b', 'b.id_request = r.id_request')
+            ->where('r.id_request', (int) $id_request)
+            ->where('c.id_user', (int) $id_user)
+            ->where('b.jenis_pembayaran', 'uang_muka_custom')
+            ->order_by('b.id_pembayaran', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+    }
+
+    /**
+     * Mengambil kwitansi DP yang berhasil, khusus pemilik request.
+     * Nama kasir berasal dari transaksi, bukan akun yang sedang login.
+     */
+    public function get_kwitansi_dp($id_pembayaran, $id_user)
+    {
+        if ((int) $id_pembayaran <= 0 || (int) $id_user <= 0) {
+            return NULL;
+        }
+
+        return $this->db
+            ->select('r.*, k.kategori_custom, u.nama_user, u.email,
+                u.no_telepon, b.id_pembayaran, b.id_pesanan, b.id_kasir,
+                b.kode_pembayaran, b.jenis_pembayaran, b.metode_pembayaran,
+                b.jumlah_bayar, b.status_pembayaran,
+                b.tanggal_invoice, b.tanggal_pembayaran, b.tanggal_verifikasi,
+                p.kode_pesanan, p.total_bayar AS total_pesanan,
+                p.status_pelunasan, uk.nama_user AS nama_kasir,
+                ROUND(r.estimasi_harga * r.diskon_custom / 100, 2) AS potongan,
+                GREATEST(0, p.total_bayar - b.jumlah_bayar) AS sisa_setelah_dp', FALSE)
+            ->from('tbl_pembayaran b')
+            ->join('tbl_request_custom r', 'r.id_request = b.id_request')
+            ->join('tbl_customer c', 'c.id_customer = r.id_customer')
+            ->join('tbl_users u', 'u.id_user = c.id_user')
+            ->join('tbl_custom k', 'k.id_custom = r.id_custom')
+            ->join('tbl_pesanan p', 'p.id_pesanan = b.id_pesanan AND p.id_request = r.id_request AND p.id_customer = c.id_customer')
+            ->join('tbl_kasir ks', 'ks.id_kasir = b.id_kasir', 'left')
+            ->join('tbl_users uk', 'uk.id_user = ks.id_user', 'left')
+            ->where('b.id_pembayaran', (int) $id_pembayaran)
+            ->where('c.id_user', (int) $id_user)
+            ->where('b.jenis_pembayaran', 'uang_muka_custom')
+            ->where('b.status_pembayaran', 'berhasil')
+            ->where('p.tipe_pesanan', 'custom')
+            ->limit(1)
+            ->get()
+            ->row();
+    }
 }

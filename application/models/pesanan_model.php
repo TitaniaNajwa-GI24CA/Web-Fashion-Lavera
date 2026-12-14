@@ -219,13 +219,19 @@ class pesanan_model extends CI_Model {
             ->get()->result();
     }
 
+    // DETAIL PESANAN CUSTOM: hanya pemilik pesanan.
     public function get_detail_custom($id_pesanan, $id_user)
     {
-        return $this->db
+        if ((int) $id_pesanan <= 0 || (int) $id_user <= 0) {
+            return NULL;
+        }
+
+        $detail = $this->db
             ->select('
                 tbl_pesanan.*,
                 tbl_request_custom.detail_custom,
                 tbl_request_custom.estimasi_harga,
+                tbl_request_custom.estimasi_waktu,
                 tbl_request_custom.diskon_custom,
                 tbl_request_custom.uang_muka,
                 tbl_request_custom.status_request,
@@ -247,20 +253,24 @@ class pesanan_model extends CI_Model {
                dp.jumlah_bayar AS jumlah_dp,
                dp.bukti_pembayaran AS bukti_dp,
                dp.tanggal_pembayaran AS tanggal_dp,
+               dp.tanggal_invoice AS tanggal_invoice_dp,
+               dp.tanggal_verifikasi AS tanggal_verifikasi_dp,
 
                 pelunasan.id_pembayaran AS id_pembayaran_pelunasan,
                 pelunasan.kode_pembayaran AS kode_pelunasan,
-                pelunasan.status_pembayaran AS status_pelunasan,
+                pelunasan.status_pembayaran AS status_pembayaran_pelunasan,
                 pelunasan.metode_pembayaran AS metode_pelunasan,
                 pelunasan.jumlah_bayar AS jumlah_pelunasan,
-                pelunasan.bukti_pembayaran AS bukti_pelunasan
+                pelunasan.bukti_pembayaran AS bukti_pelunasan,
+                pelunasan.tanggal_invoice AS tanggal_invoice_pelunasan,
+                pelunasan.tanggal_pembayaran AS tanggal_pembayaran_pelunasan,
+                pelunasan.tanggal_verifikasi AS tanggal_verifikasi_pelunasan
             ')
             ->from('tbl_pesanan')
 
             ->join(
                 'tbl_request_custom',
-                'tbl_request_custom.id_request = tbl_pesanan.id_request',
-                'left'
+                'tbl_request_custom.id_request = tbl_pesanan.id_request AND tbl_request_custom.id_customer = tbl_pesanan.id_customer'
             )
 
             ->join(
@@ -283,6 +293,7 @@ class pesanan_model extends CI_Model {
             ->join(
                 'tbl_pembayaran dp',
                 "dp.id_pesanan = tbl_pesanan.id_pesanan
+                AND dp.id_request = tbl_pesanan.id_request
                 AND dp.jenis_pembayaran = 'uang_muka_custom'",
                 'left'
             )
@@ -290,6 +301,7 @@ class pesanan_model extends CI_Model {
             ->join(
                 'tbl_pembayaran pelunasan',
                 "pelunasan.id_pesanan = tbl_pesanan.id_pesanan
+                AND pelunasan.id_request = tbl_pesanan.id_request
                 AND pelunasan.jenis_pembayaran = 'pelunasan_custom'",
                 'left'
             )
@@ -297,8 +309,32 @@ class pesanan_model extends CI_Model {
             ->where('tbl_pesanan.id_pesanan', $id_pesanan)
             ->where('tbl_customer.id_user', $id_user)
             ->where('tbl_pesanan.tipe_pesanan', 'custom')
+            ->order_by('dp.id_pembayaran', 'DESC')
+            ->order_by('pelunasan.id_pembayaran', 'DESC')
+            ->limit(1)
             ->get()
             ->row();
+
+        if (!$detail) {
+            return NULL;
+        }
+
+        // Hitung pembayaran yang benar-benar berhasil, bukan nominal tagihan.
+        $paid = $this->db
+            ->select_sum('jumlah_bayar', 'total_terbayar')
+            ->where('id_pesanan', (int) $id_pesanan)
+            ->where('id_request', (int) $detail->id_request)
+            ->where_in('jenis_pembayaran', ['uang_muka_custom', 'pelunasan_custom'])
+            ->where('status_pembayaran', 'berhasil')
+            ->get('tbl_pembayaran')->row();
+
+        $detail->total_terbayar = round((float) $paid->total_terbayar, 2);
+        $detail->sisa_tagihan = max(0, round((float) $detail->total_bayar - $detail->total_terbayar, 2));
+        $detail->potongan = round((float) $detail->estimasi_harga * (float) $detail->diskon_custom / 100, 2);
+        $detail->no_invoice_dp = $detail->id_pembayaran_dp
+            ? sprintf('INV-DP-%06d', $detail->id_pembayaran_dp) : NULL;
+
+        return $detail;
     }
 
     public function get_nota_pakaian_jadi($id_pesanan, $id_user)
@@ -493,6 +529,72 @@ class pesanan_model extends CI_Model {
         return $invoice;
     }
 
+    // INVOICE PELUNASAN CUSTOM: hanya pemilik pesanan.
+    public function get_invoice_pelunasan($id_pesanan, $id_user)
+    {
+        if ((int) $id_pesanan <= 0 || (int) $id_user <= 0) {
+            return NULL;
+        }
+
+        $invoice = $this->db
+            ->select('p.*, r.detail_custom, r.estimasi_harga,
+                r.diskon_custom, r.estimasi_waktu, k.kategori_custom,
+                u.nama_user, u.email, u.no_telepon, c.alamat,
+                b.id_pembayaran, b.kode_pembayaran, b.jenis_pembayaran,
+                b.metode_pembayaran, b.jumlah_bayar, b.bukti_pembayaran,
+                b.status_pembayaran, b.tanggal_invoice,
+                b.tanggal_pembayaran, b.tanggal_verifikasi, b.id_kasir')
+            ->from('tbl_pesanan p')
+            ->join('tbl_request_custom r', 'r.id_request = p.id_request AND r.id_customer = p.id_customer')
+            ->join('tbl_custom k', 'k.id_custom = r.id_custom', 'left')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->join('tbl_users u', 'u.id_user = c.id_user')
+            ->join('tbl_pembayaran b', 'b.id_pesanan = p.id_pesanan AND b.id_request = p.id_request')
+            ->where('p.id_pesanan', (int) $id_pesanan)
+            ->where('c.id_user', (int) $id_user)
+            ->where('p.tipe_pesanan', 'custom')
+            ->where('b.jenis_pembayaran', 'pelunasan_custom')
+            ->where('b.tanggal_invoice IS NOT NULL', NULL, FALSE)
+            ->where('b.jumlah_bayar >', 0)
+            ->limit(2)
+            ->get()->result();
+
+        // Jangan memilih tagihan secara sembarang jika terdapat duplikasi.
+        if (count($invoice) !== 1) {
+            return NULL;
+        }
+        $invoice = $invoice[0];
+
+        $dp = $this->db
+            ->where('id_pesanan', (int) $invoice->id_pesanan)
+            ->where('id_request', (int) $invoice->id_request)
+            ->where('jenis_pembayaran', 'uang_muka_custom')
+            ->where('status_pembayaran', 'berhasil')
+            ->limit(2)->get('tbl_pembayaran')->result();
+
+        if (count($dp) !== 1 || (float) $dp[0]->jumlah_bayar <= 0) {
+            return NULL;
+        }
+        $dp = $dp[0];
+        $invoice->id_pembayaran_dp = $dp->id_pembayaran;
+        $invoice->jumlah_dp = $dp->jumlah_bayar;
+        $invoice->tanggal_verifikasi_dp = $dp->tanggal_verifikasi;
+        $invoice->potongan = round((float) $invoice->estimasi_harga * (float) $invoice->diskon_custom / 100, 2);
+        $invoice->no_invoice = sprintf('INV-PL-%06d', $invoice->id_pembayaran);
+        // Nominal invoice tidak berubah ketika pembayaran berhasil.
+        $invoice->nominal_invoice_pelunasan = $invoice->jumlah_bayar;
+        $invoice->total_terbayar = round((float) $dp->jumlah_bayar +
+            ($invoice->status_pembayaran === 'berhasil' ? (float) $invoice->jumlah_bayar : 0), 2);
+        $invoice->sisa_tagihan = max(0, round((float) $invoice->total_bayar - $invoice->total_terbayar, 2));
+        $invoice->nominal_sesuai = round((float) $invoice->total_bayar - (float) $dp->jumlah_bayar, 2)
+            === round((float) $invoice->jumlah_bayar, 2);
+        $invoice->boleh_konfirmasi = $invoice->nominal_sesuai &&
+            $invoice->status_pelunasan === 'belum_lunas' &&
+            in_array($invoice->status_pembayaran, array('belum_bayar', 'ditolak'), TRUE);
+
+        return $invoice;
+    }
+
     public function get_item_invoice_pakaian_jadi($id_pesanan, $id_user)
     {
         return $this->db
@@ -515,4 +617,193 @@ class pesanan_model extends CI_Model {
         $this->db->where('id_pakaian_jadi', $id_pakaian_jadi);
         return $this->db->update('tbl_pakaian_jadi');
     }
+    // KONFIRMASI PELUNASAN: satu transaksi untuk pesanan, pembayaran dan notifikasi.
+    // Controller wajib memvalidasi upload dan menghapus file baru jika transaksi gagal.
+    public function konfirmasi_pelunasan_custom($id_pesanan, $id_user, $metode, $pengambilan, $alamat = NULL, $ekspedisi = NULL, $bukti = NULL)
+    {
+        $gagal = array('success' => FALSE, 'message' => 'Konfirmasi pelunasan tidak dapat disimpan.');
+        if ((int) $id_pesanan <= 0 || (int) $id_user <= 0 ||
+            !in_array($metode, array('cash', 'transfer'), TRUE) ||
+            !in_array($pengambilan, array('pickup', 'delivery'), TRUE)) {
+            return $gagal;
+        }
+        $alamat = trim((string) $alamat);
+        if ($pengambilan === 'delivery' && ($alamat === '' ||
+            !in_array($ekspedisi, array('J&T', 'SiCepat', 'JNE', 'Ninja'), TRUE))) {
+            return array('success' => FALSE, 'message' => 'Alamat dan ekspedisi wajib diisi.');
+        }
+        if ($metode === 'transfer' && (!is_string($bukti) ||
+            !preg_match('/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/iD', $bukti))) {
+            return array('success' => FALSE, 'message' => 'Bukti pembayaran tidak valid.');
+        }
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        if (!$this->db->trans_begin()) {
+            $this->db->db_debug = $debug;
+            return $gagal;
+        }
+        try {
+            // Kunci pesanan dahulu, konsisten dengan proses produksi Admin.
+            $q = $this->db->query('SELECT p.id_pesanan FROM tbl_pesanan p
+                JOIN tbl_customer c ON c.id_customer = p.id_customer
+                WHERE p.id_pesanan = ? AND c.id_user = ? AND p.tipe_pesanan = ? FOR UPDATE',
+                array((int) $id_pesanan, (int) $id_user, 'custom'));
+            if (!$q || !$q->row()) {
+                throw new RuntimeException('Pesanan tidak tersedia.');
+            }
+            $q = $this->db->query('SELECT id_pembayaran FROM tbl_pembayaran WHERE id_pesanan = ? FOR UPDATE', array((int) $id_pesanan));
+            if (!$q) { throw new RuntimeException('Pembayaran tidak tersedia.'); }
+            $invoice = $this->get_invoice_pelunasan($id_pesanan, $id_user);
+            if (!$invoice || !$invoice->boleh_konfirmasi || $invoice->status_pesanan !== 'diproses') {
+                throw new RuntimeException('Tagihan tidak dapat dikonfirmasi pada status saat ini.');
+            }
+            $q = $this->db->distinct()->select('u.id_user')->from('tbl_users u')
+                ->join('tbl_kasir k', 'k.id_user = u.id_user')->where('u.role', 'kasir')
+                ->where('u.status_akun', 'aktif')->get();
+            if (!$q || !$q->num_rows()) { throw new RuntimeException('Belum ada Kasir aktif.'); }
+            $kasir = $q->result();
+            $ok = $this->db->where('id_pembayaran', $invoice->id_pembayaran)
+                ->where('id_pesanan', $id_pesanan)->where('jenis_pembayaran', 'pelunasan_custom')
+                ->where_in('status_pembayaran', array('belum_bayar', 'ditolak'))
+                ->update('tbl_pembayaran', array(
+                    'metode_pembayaran' => $metode,
+                    'bukti_pembayaran' => $metode === 'transfer' ? $bukti : NULL,
+                    'status_pembayaran' => 'menunggu_verifikasi',
+                    'tanggal_pembayaran' => $metode === 'transfer' ? date('Y-m-d H:i:s') : NULL,
+                    'tanggal_verifikasi' => NULL, 'id_kasir' => NULL));
+            if (!$ok || $this->db->affected_rows() !== 1) { throw new RuntimeException('Tagihan gagal diperbarui.'); }
+            $ok = $this->db->where('id_pesanan', $id_pesanan)->update('tbl_pesanan', array(
+                'metode_pengambilan' => $pengambilan,
+                'alamat_pengiriman' => $pengambilan === 'delivery' ? $alamat : NULL,
+                'ekspedisi' => $pengambilan === 'delivery' ? $ekspedisi : NULL));
+            if (!$ok) { throw new RuntimeException('Metode pengambilan gagal disimpan.'); }
+            foreach ($kasir as $penerima) {
+                $ok = $this->db->insert('tbl_notifikasi', array(
+                    'id_user' => $penerima->id_user, 'id_pesanan' => $id_pesanan,
+                    'id_request' => $invoice->id_request, 'id_pembayaran' => $invoice->id_pembayaran,
+                    'target_role' => 'kasir', 'jenis_notifikasi' => $metode === 'transfer' ? 'bukti_pembayaran' : 'pembayaran_tunai',
+                    'judul_notifikasi' => 'Konfirmasi Pelunasan Custom',
+                    'pesan_notifikasi' => $invoice->nama_user . ' mengonfirmasi pelunasan pesanan ' . $invoice->kode_pesanan . '.',
+                    'status_baca' => 'belum_dibaca'));
+                if (!$ok) { throw new RuntimeException('Notifikasi gagal disimpan.'); }
+            }
+            if (!$this->db->trans_status() || !$this->db->trans_commit()) {
+                throw new RuntimeException('Transaksi gagal.');
+            }
+            return array('success' => TRUE, 'message' => 'Konfirmasi pelunasan berhasil dikirim.',
+                'id_pembayaran' => $invoice->id_pembayaran, 'bukti_lama' => $invoice->bukti_pembayaran);
+        } catch (Exception $e) {
+            $this->db->trans_rollback();
+            return $gagal;
+        } finally {
+            $this->db->db_debug = $debug;
+        }
+    }
+
+    // Kwitansi pelunasan hanya untuk pembayaran berhasil milik customer.
+    public function get_kwitansi_pelunasan($id_pembayaran, $id_user)
+    {
+        if ((int) $id_pembayaran <= 0 || (int) $id_user <= 0) {
+            return NULL;
+        }
+        $ref = $this->db->select('b.id_pesanan, uk.nama_user AS nama_kasir')
+            ->from('tbl_pembayaran b')
+            ->join('tbl_pesanan p', 'p.id_pesanan = b.id_pesanan AND p.id_request = b.id_request')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->join('tbl_kasir ks', 'ks.id_kasir = b.id_kasir')
+            ->join('tbl_users uk', 'uk.id_user = ks.id_user')
+            ->where('b.id_pembayaran', (int) $id_pembayaran)
+            ->where('c.id_user', (int) $id_user)
+            ->where('p.tipe_pesanan', 'custom')
+            ->where('b.jenis_pembayaran', 'pelunasan_custom')
+            ->where('b.status_pembayaran', 'berhasil')
+            ->get()->row();
+        if (!$ref) {
+            return NULL;
+        }
+        // Gunakan perhitungan invoice yang sama, termasuk pemeriksaan tagihan ganda.
+        $data = $this->get_invoice_pelunasan($ref->id_pesanan, $id_user);
+        if (!$data || (int) $data->id_pembayaran !== (int) $id_pembayaran ||
+            $data->status_pembayaran !== 'berhasil' ||
+            $data->status_pelunasan !== 'lunas' || !$data->nominal_sesuai ||
+            (float) $data->sisa_tagihan !== 0.0 ||
+            empty($data->tanggal_pembayaran) || empty($data->tanggal_verifikasi) ||
+            !in_array($data->metode_pembayaran, array('cash', 'transfer'), TRUE)) {
+            return NULL;
+        }
+        $data->nama_kasir = $ref->nama_kasir;
+        $data->total_pesanan = $data->total_bayar;
+        $data->nominal_pelunasan = $data->jumlah_bayar;
+        $data->no_kwitansi = sprintf('KWT-PL-%06d', $data->id_pembayaran);
+        return $data;
+    }
+
+    // Konfirmasi delivery custom: kunci pesanan dan pembayaran sebelum menyelesaikan.
+    public function konfirmasi_penerimaan_custom($id_pesanan, $id_user)
+    {
+        if ((int) $id_pesanan <= 0 || (int) $id_user <= 0) return FALSE;
+        $debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $started = FALSE;
+        try {
+            if (!$this->db->trans_begin()) return FALSE;
+            $started = TRUE;
+            $q = $this->db->query("SELECT p.* FROM tbl_pesanan p
+                JOIN tbl_customer c ON c.id_customer = p.id_customer
+                WHERE p.id_pesanan = ? AND c.id_user = ? AND p.tipe_pesanan = 'custom' FOR UPDATE",
+                array((int) $id_pesanan, (int) $id_user));
+            $p = $q ? $q->row() : NULL;
+            if (!$p || !$p->id_request || $p->metode_pengambilan !== 'delivery' ||
+                $p->status_pesanan !== 'dikirim' || $p->status_pelunasan !== 'lunas' ||
+                !empty($p->tanggal_selesai) || trim((string) $p->no_resi) === '') {
+                throw new RuntimeException('Pesanan tidak dapat dikonfirmasi.');
+            }
+            $q = $this->db->query('SELECT * FROM tbl_pembayaran WHERE id_pesanan = ? OR id_request = ? FOR UPDATE',
+                array($p->id_pesanan, $p->id_request));
+            if (!$q) throw new RuntimeException('Pembayaran tidak tersedia.');
+            $dp = array(); $pl = array();
+            foreach ($q->result() as $b) {
+                if ($b->jenis_pembayaran === 'uang_muka_custom' && $b->status_pembayaran === 'berhasil') $dp[] = $b;
+                if ($b->jenis_pembayaran === 'pelunasan_custom') $pl[] = $b;
+            }
+            if (count($dp) !== 1 || count($pl) !== 1) throw new RuntimeException('Pembayaran tidak konsisten.');
+            foreach (array($dp[0], $pl[0]) as $b) {
+                if ((int) $b->id_pesanan !== (int) $p->id_pesanan ||
+                    (int) $b->id_request !== (int) $p->id_request ||
+                    $b->status_pembayaran !== 'berhasil' || (float) $b->jumlah_bayar <= 0 ||
+                    empty($b->tanggal_verifikasi)) throw new RuntimeException('Pembayaran tidak valid.');
+            }
+            if (empty($pl[0]->tanggal_invoice) || round((float) $dp[0]->jumlah_bayar + (float) $pl[0]->jumlah_bayar, 2) !== round((float) $p->total_bayar, 2)) {
+                throw new RuntimeException('Nominal pembayaran tidak sesuai.');
+            }
+            $q = $this->db->distinct()->select('u.id_user')->from('tbl_users u')
+                ->join('tbl_admin a', 'a.id_user = u.id_user')->where('u.role', 'admin')
+                ->where('u.status_akun', 'aktif')->get();
+            if (!$q || !$q->num_rows()) throw new RuntimeException('Admin aktif tidak tersedia.');
+            $admins = $q->result();
+            $ok = $this->db->where('id_pesanan', $p->id_pesanan)->where('status_pesanan', 'dikirim')
+                ->where('status_pelunasan', 'lunas')->where('metode_pengambilan', 'delivery')
+                ->where('tanggal_selesai IS NULL', NULL, FALSE)->update('tbl_pesanan', array(
+                    'status_pesanan' => 'selesai', 'tanggal_selesai' => date('Y-m-d H:i:s')));
+            if (!$ok || $this->db->affected_rows() !== 1) throw new RuntimeException('Pesanan gagal diperbarui.');
+            foreach ($admins as $admin) {
+                if (!$this->insert_notifikasi(array(
+                    'id_user' => $admin->id_user, 'id_pesanan' => $p->id_pesanan,
+                    'id_request' => $p->id_request, 'id_pembayaran' => NULL,
+                    'target_role' => 'admin', 'jenis_notifikasi' => 'pesanan_selesai',
+                    'judul_notifikasi' => 'Pesanan Custom Selesai',
+                    'pesan_notifikasi' => 'Customer telah mengonfirmasi penerimaan pesanan '.$p->kode_pesanan.'.',
+                    'status_baca' => 'belum_dibaca'))) throw new RuntimeException('Notifikasi gagal disimpan.');
+            }
+            if (!$this->db->trans_status() || !$this->db->trans_commit()) throw new RuntimeException('Transaksi gagal.');
+            $started = FALSE;
+            return TRUE;
+        } catch (Exception $e) {
+            if ($started) $this->db->trans_rollback();
+            return FALSE;
+        } finally {
+            $this->db->db_debug = $debug;
+        }
+    }
+
 }

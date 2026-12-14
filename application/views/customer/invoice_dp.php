@@ -1,466 +1,512 @@
 <?php
-defined('BASEPATH') OR exit('No direct script access allowed');
+    $mode_cetak = !empty($print_mode);
+    $payment_success = $mode_cetak ? NULL : $this->session->flashdata('payment_success');
+    $payment_error = $mode_cetak ? NULL : $this->session->flashdata('error');
+    $rupiah = function ($nilai) {
+        return 'Rp ' . number_format($nilai, fmod((float) $nilai, 1.0) == 0 ? 0 : 2, ',', '.');
+    };
+    $status = $invoice->status_dp;
+    $metode = $invoice->metode_pembayaran;
+    $label = 'Konfirmasi Pembayaran';
+    $bisa_konfirmasi = in_array($status, ['belum_bayar', 'ditolak'], true)
+        && $invoice->status_request === 'Disetujui'
+        && empty($invoice->id_pesanan)
+        && (float) $invoice->nominal_invoice_dp > 0;
 
-$estimasi = (float) $pesanan->estimasi_harga;
-$nominal_dp = (float) ($pesanan->jumlah_dp ?? $pesanan->uang_muka);
-$sisa_pelunasan = max(0, $estimasi - $nominal_dp);
-$status_dp = strtolower(trim($pesanan->status_dp ?? 'belum_bayar'));
-
-$status_list = [
-    'belum_bayar' => ['Awaiting Payment', 'unpaid'],
-    'ditolak' => ['Payment Rejected', 'unpaid'],
-    'menunggu_verifikasi' => ['Awaiting Verification', 'waiting'],
-    'menunggu_pembayaran_cash' => ['Awaiting Cash Payment', 'waiting'],
-    'berhasil' => ['Payment Completed', 'paid']
-];
-
-$status = $status_list[$status_dp] ?? ['Unknown Status', 'unpaid'];
-$status_invoice = $status[0];
-$status_class = $status[1];
-
-$bisa_bayar = in_array($status_dp, ['belum_bayar', 'ditolak']);
-
-$rupiah = function($nominal){
-    return 'Rp '.number_format($nominal, 0, ',', '.');
-};
+    if ($status === 'berhasil') {
+        $label = 'Uang Muka Terbayar';
+    } elseif ($status === 'ditolak') {
+        $label = 'Konfirmasi Ulang Pembayaran';
+    } elseif ($status === 'menunggu_verifikasi' || $status === 'menunggu_pembayaran_cash') {
+        $label = $metode === 'cash' ? 'Menunggu Pembayaran Tunai' : 'Menunggu Verifikasi';
+    } elseif (!$bisa_konfirmasi) {
+        $label = 'Status Pembayaran Belum Tersedia';
+    }
+    $tanggal = !empty($invoice->tanggal_invoice) ? $invoice->tanggal_invoice : NULL;
+    $bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $waktu = $tanggal ? strtotime($tanggal) : FALSE;
+    $tanggal_tampil = $waktu ? date('d', $waktu) . ' ' . $bulan[(int) date('n', $waktu) - 1] . ' ' . date('Y', $waktu) : '-';
 ?>
+<?php if (!$mode_cetak): ?>
+    <?php $this->load->view('layouts/header'); ?>
+<?php else: ?>
 
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Lavéra — Invoice <?= html_escape($pesanan->kode_dp ?? ''); ?></title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    <link rel="stylesheet" href="<?= base_url('assets/css/invoice.css'); ?>">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= html_escape($no_invoice); ?></title>
 </head>
-
 <body>
-
-<div class="invoice-wrapper">
-
-    <?php if($this->session->flashdata('payment_success')): ?>
-        <div class="payment-alert success">
-            <?= html_escape($this->session->flashdata('payment_success')); ?>
-        </div>
-    <?php endif; ?>
-
-    <?php if($this->session->flashdata('error')): ?>
-        <div class="payment-alert error">
-            <?= html_escape($this->session->flashdata('error')); ?>
-        </div>
-    <?php endif; ?>
-
-    <div class="invoice-paper">
-        <div class="invoice-frame">
-            <div class="invoice-inner">
-
-                <!-- BRAND HEADER -->
-                <header class="brand-header">
-
-                    <?php foreach(['left', 'right'] as $side): ?>
-                        <svg class="ornament ornament-<?= $side; ?>"
-                             viewBox="0 0 120 160"
-                             fill="none"
-                             xmlns="http://www.w3.org/2000/svg">
-
-                            <g stroke="currentColor" stroke-width="0.9">
-                                <path d="M10 160 Q65 90 30 8"/>
-                                <path d="M24 138 Q95 115 104 32"/>
-                                <path d="M34 100 Q2 90 9 55 Q40 66 34 100"/>
-                                <path d="M41 80 Q74 50 63 28 Q38 45 41 80"/>
-                                <path d="M36 51 Q4 35 12 13 Q40 25 36 51"/>
-                                <path d="M66 112 Q50 80 73 67 Q89 93 66 112"/>
-                                <path d="M85 89 Q118 75 111 52 Q88 57 85 89"/>
-                                <path d="M98 61 Q79 32 98 13 Q114 39 98 61"/>
-                                <path d="M18 145 Q0 123 8 106 Q30 120 18 145"/>
-                            </g>
-                        </svg>
-                    <?php endforeach; ?>
-
-                    <div class="brand-content">
-                        <img src="<?= base_url('assets/img/logo-lavera.png'); ?>"
-                             class="brand-logo"
-                             alt="Lavéra"
-                             onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
-
-                        <div class="brand-name" style="display:none;">Lavéra</div>
-
-                        <p class="brand-subtitle">Atelier & Custom Wear</p>
-                        <div class="brand-divider">✧</div>
-                        <div class="brand-tagline">Crafted exclusively for you.</div>
-                    </div>
-                </header>
-
-                <main class="invoice-content">
-
-                    <!-- INVOICE HEADING -->
-                    <div class="invoice-heading">
-                        <div>
-                            <h1>Down Payment Invoice</h1>
-                            <p>Custom Wear</p>
-                        </div>
-
-                        <div class="invoice-status <?= $status_class; ?>">
-                            <i class="fa-regular <?= $status_dp == 'berhasil'
-                                ? 'fa-circle-check'
-                                : ($status_dp == 'ditolak' ? 'fa-circle-xmark' : 'fa-clock'); ?>">
-                            </i>
-
-                            <?= html_escape($status_invoice); ?>
-                        </div>
-                    </div>
-
-                    <!-- CUSTOMER INFORMATION -->
-                    <div class="invoice-information">
-
-                        <div class="customer-info">
-                            <h3 class="section-label">Prepared Exclusively For</h3>
-
-                            <h4 class="customer-name">
-                                <?= html_escape($pesanan->nama_user); ?>
-                            </h4>
-
-                            <p><?= nl2br(html_escape($pesanan->alamat ?? '-')); ?></p>
-                            <p><?= html_escape($pesanan->no_telepon ?? '-'); ?></p>
-                            <p><?= html_escape($pesanan->email ?? '-'); ?></p>
-                        </div>
-
-                        <div class="invoice-details">
-                            <h3 class="section-label">Invoice Details</h3>
-
-                            <div class="detail-row">
-                                <span>Invoice No.</span>
-                                <strong><?= html_escape($pesanan->kode_dp ?? '-'); ?></strong>
-                            </div>
-
-                            <div class="detail-row">
-                                <span>Order No.</span>
-                                <strong><?= html_escape($pesanan->kode_pesanan); ?></strong>
-                            </div>
-
-                            <div class="detail-row">
-                                <span>Order Date</span>
-                                <strong>
-                                    <?= !empty($pesanan->tanggal_pesanan)
-                                        ? date('d M Y', strtotime($pesanan->tanggal_pesanan))
-                                        : '-'; ?>
-                                </strong>
-                            </div>
-
-                            <div class="detail-row">
-                                <span>Order Type</span>
-                                <strong>Custom Wear</strong>
-                            </div>
-
-                            <div class="detail-row">
-                                <span>Payment Type</span>
-                                <strong>Down Payment</strong>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <div class="invoice-summary">
-
-                        <div class="summary-details">
-                            <div class="summary-row">
-                                <span>Estimasi Harga</span>
-                                <strong><?= $rupiah($estimasi); ?></strong>
-                            </div>
-
-                            <div class="summary-row">
-                                <span>Diskon Custom</span>
-                                <strong><?= html_escape($pesanan->diskon_custom ?? 0); ?>%</strong>
-                            </div>
-
-                            <div class="summary-row">
-                                <span>Uang Muka</span>
-                                <strong><?= $rupiah($nominal_dp); ?></strong>
-                            </div>
-
-                            <div class="summary-row">
-                                <span>Tagihan Pelunasan</span>
-                                <strong><?= $rupiah($sisa_pelunasan); ?></strong>
-                            </div>
-                        </div>
-
-                        <div class="total-box">
-                            <p class="total-label">TOTAL DOWN PAYMENT</p>
-                            <h2 class="total-amount"><?= $rupiah($nominal_dp); ?></h2>
-                            <span class="total-caption">Indonesian Rupiah · IDR</span>
-                        </div>
-
-                    </div>
-
-                    <!-- PAYMENT INFORMATION -->
-                    <div class="invoice-bottom">
-
-                        <div class="payment-information">
-                            <h3 class="section-label">Payment Details</h3>
-
-                            <?php if($status_dp == 'berhasil'): ?>
-
-                                <p class="bank-name">Payment Completed</p>
-                                <p>Metode pembayaran: <?= html_escape(ucfirst($pesanan->metode_dp ?? '-')); ?></p>
-                                <p>Pembayaran uang muka telah berhasil diverifikasi.</p>
-
-                            <?php elseif($status_dp == 'menunggu_verifikasi'): ?>
-
-                                <p class="bank-name">Awaiting Verification</p>
-                                <p>Bukti pembayaran sedang diperiksa oleh kasir Lavéra.</p>
-
-                            <?php elseif($status_dp == 'menunggu_pembayaran_cash'): ?>
-
-                                <p class="bank-name">Cash Payment</p>
-                                <p>Silakan menyelesaikan pembayaran melalui kasir Lavéra.</p>
-
-                            <?php elseif($bisa_bayar): ?>
-
-                                <p class="bank-name">Bank Central Asia</p>
-                                <p class="bank-number">7435667040</p>
-                                <p>A/N LAVERA FASHION</p>
-                                <p>Pembayaran tunai juga tersedia melalui kasir.</p>
-
-                            <?php else: ?>
-
-                                <p>Silakan hubungi kasir untuk informasi pembayaran.</p>
-
-                            <?php endif; ?>
-                        </div>
-
-                        <div class="invoice-notes">
-                            <h3 class="section-label">A Little Note</h3>
-
-                            <p>Invoice ini diterbitkan atas tagihan uang muka pesanan pakaian custom yang telah disetujui.</p>
-
-                            <?php if($bisa_bayar): ?>
-                                <p>Silakan melakukan konfirmasi pembayaran melalui tombol yang tersedia di bawah invoice.</p>
-                            <?php endif; ?>
-
-                            <p>Dokumen ini bukan merupakan kwitansi atau bukti penerimaan pembayaran.</p>
-                        </div>
-
-                    </div>
-
-                </main>
-
-                <!-- FOOTER -->
-                <footer class="invoice-footer">
-                    <div class="footer-ornament">♡</div>
-                    <p class="thank-you">Made with love, made for you.</p>
-                    <p class="footer-description">Thank you for being part of the Lavéra story.</p>
-                    <p class="footer-brand">LAVÉRA</p>
-                </footer>
-
-            </div>
-        </div>
-    </div>
-
-    <!-- ACTION BUTTONS -->
-    <div class="invoice-toolbar">
-        <div class="toolbar-actions">
-
-            <button type="button" class="toolbar-btn" onclick="window.print()">
-                <i class="fa-solid fa-download"></i>
-                Download PDF
-            </button>
-
-            <?php if($bisa_bayar): ?>
-
-                <button type="button" class="toolbar-btn primary" id="openDpModal">
-                    <i class="fa-solid fa-wallet"></i>
-                    Konfirmasi Pembayaran
-                </button>
-
-            <?php elseif($status_dp == 'menunggu_verifikasi'): ?>
-
-                <button type="button" class="toolbar-btn primary" disabled>
-                    <i class="fa-regular fa-clock"></i>
-                    Menunggu Verifikasi
-                </button>
-
-            <?php elseif($status_dp == 'menunggu_pembayaran_cash'): ?>
-
-                <button type="button" class="toolbar-btn primary" disabled>
-                    <i class="fa-regular fa-clock"></i>
-                    Menunggu Pembayaran
-                </button>
-
-            <?php elseif($status_dp == 'berhasil'): ?>
-
-                <button type="button" class="toolbar-btn primary" disabled>
-                    <i class="fa-solid fa-circle-check"></i>
-                    Pembayaran DP Lunas
-                </button>
-
-            <?php else: ?>
-
-                <button type="button" class="toolbar-btn" disabled>
-                    Pembayaran Tidak Tersedia
-                </button>
-
-            <?php endif; ?>
-
-        </div>
-    </div>
-
-</div>
-
-<!-- PAYMENT MODAL -->
-<?php if($bisa_bayar): ?>
-
-<div class="payment-confirm-modal" id="dpPaymentModal"
-     role="dialog" aria-modal="true" aria-labelledby="dpModalTitle">
-
-    <div class="payment-confirm-box">
-
-        <button type="button" class="payment-confirm-close"
-                id="closeDpModal" aria-label="Tutup">&times;</button>
-
-        <div class="payment-confirm-header">
-            <img src="<?= base_url('assets/img/logo-lavera.png'); ?>" alt="Lavéra">
-            <h2 id="dpModalTitle">Konfirmasi Pembayaran</h2>
-            <p>Custom Wear · Down Payment</p>
-        </div>
-
-        <div class="payment-confirm-info">
-
-            <div class="detail-row">
-                <span>Nama Customer</span>
-                <strong><?= html_escape($pesanan->nama_user); ?></strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Nomor Pesanan</span>
-                <strong><?= html_escape($pesanan->kode_pesanan); ?></strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Jenis Pembayaran</span>
-                <strong>Uang Muka Custom</strong>
-            </div>
-
-            <div class="detail-row">
-                <span>Total Tagihan</span>
-                <strong><?= $rupiah($nominal_dp); ?></strong>
-            </div>
-
-        </div>
-
-        <?= form_open_multipart('pesanan/simpan-pembayaran-custom'); ?>
-
-            <input type="hidden" name="id_pesanan" value="<?= (int) $pesanan->id_pesanan; ?>">
-            <input type="hidden" name="id_request" value="<?= (int) $pesanan->id_request; ?>">
-            <input type="hidden" name="id_pembayaran" value="<?= (int) $pesanan->id_pembayaran_dp; ?>">
-            <input type="hidden" name="jenis_pembayaran" value="uang_muka_custom">
-
-            <div class="order-input-group">
-                <label for="metodeDpPayment">Metode Pembayaran</label>
-
-                <select name="metode_pembayaran" id="metodeDpPayment" required>
-                    <option value="">Pilih Metode Pembayaran</option>
-                    <option value="transfer">Transfer Bank</option>
-                    <option value="cash">Tunai</option>
-                </select>
-            </div>
-
-            <div class="payment-info" id="dpTransferInfo">
-                <strong>Bank Central Asia (BCA)</strong>
-                <p class="modal-bank-number">7435667040</p>
-                <p>A/N LAVERA FASHION</p>
-                <p>Silakan transfer sesuai nominal tagihan dan unggah bukti pembayaran.</p>
-            </div>
-
-            <div class="payment-info" id="dpCashInfo">
-                <strong>Pembayaran Tunai</strong>
-                <p>Silakan menyelesaikan pembayaran melalui kasir Lavéra.</p>
-            </div>
-
-            <div class="order-input-group" id="dpUploadGroup" style="display:none;">
-                <label for="buktiDpPayment">Upload Bukti Pembayaran</label>
-
-                <input type="file"
-                       name="bukti_pembayaran"
-                       id="buktiDpPayment"
-                       accept=".jpg,.jpeg,.png,.webp">
-            </div>
-
-            <button type="submit" class="payment-confirm-submit">
-                <i class="fa-solid fa-check"></i>
-                Konfirmasi Pembayaran
-            </button>
-
-        <?= form_close(); ?>
-
-    </div>
-</div>
-
 <?php endif; ?>
 
-<script>
-document.addEventListener("DOMContentLoaded", function(){
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@500;600&display=swap');
 
-    const modal = document.getElementById("dpPaymentModal");
-    const open = document.getElementById("openDpModal");
-    const close = document.getElementById("closeDpModal");
-
-    if(!modal || !open || !close) return;
-
-    function closeModal(){
-        modal.classList.remove("active");
-        document.body.style.overflow = "";
-        open.focus();
+    /* 01. Layout dan tipografi */
+    .lv-invoice {
+        max-width: 900px;
+        margin: 40px auto 60px;
+        padding: 0 20px;
+        color: #513630;
+        font: 400 15px/1.6 'Lato', Arial, sans-serif;
     }
+    .lv-invoice * { box-sizing: border-box; }
+    .lv-invoice-paper {
+        background: #fff;
+        border: 1px solid #eeded8;
+        border-radius: 24px;
+        padding: 40px;
+        box-shadow: 0 12px 36px #85564712;
+    }
+    .lv-invoice h1, .lv-invoice h2, .lv-invoice p { margin: 0; }
+    .lv-invoice h1, .lv-invoice h2 {
+        font-family: 'Playfair Display', Georgia, serif;
+        font-weight: 600;
+    }
+    .lv-invoice h1 { font-size: 32px; }
+    .lv-invoice h2 { font-size: 28px; }
+    .lv-invoice-muted { color: #87665d; font-size: 13px; }
 
-    open.addEventListener("click", function(){
-        modal.classList.add("active");
-        document.body.style.overflow = "hidden";
-        close.focus();
-    });
+    /* 02. Header invoice */
+    .lv-invoice-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid #e8d5cd;
+    }
+    .lv-invoice-brand { display: flex; align-items: center; gap: 14px; }
+    .lv-invoice-brand img {
+        width: 70px;
+        height: 70px;
+        object-fit: contain;
+        flex-shrink: 0;
+    }
+    .lv-invoice-heading { text-align: right; }
+    .lv-invoice-status { font-size: 13px; font-weight: 700; color: #87665d; }
+    .lv-invoice-info {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        padding: 26px 0;
+        overflow-wrap: anywhere;
+    }
+    .lv-invoice-info p { margin-bottom: 5px; }
 
-    close.addEventListener("click", closeModal);
+    /* 03. Rincian produk dan total */
+    .lv-invoice-table-wrap { overflow-x: auto; }
+    .lv-invoice-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .lv-invoice-table th { background: #fcf0f2; text-align: left; }
+    .lv-invoice-table th, .lv-invoice-table td {
+        padding: 13px 10px;
+        border-bottom: 1px solid #eededb;
+        vertical-align: top;
+    }
+    .lv-invoice-table .lv-num { text-align: right; white-space: nowrap; }
+    .lv-invoice-total {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-top: 24px;
+        padding: 20px;
+        border-radius: 14px;
+        background: #fff5f6;
+        font-weight: 700;
+    }
+    .lv-invoice-total strong { font-size: 24px; }
+    .lv-invoice-note { margin-top: 20px !important; color: #87665d; font-size: 13px; }
 
-    modal.addEventListener("click", function(e){
-        if(e.target === modal) closeModal();
-    });
+    /* 04. Tombol aksi dan indikator pembayaran */
+    .lv-invoice-actions {
+        display: flex;
+        gap: 16px;
+        margin-top: 22px;
+    }
+    .lv-invoice-actions > * {
+        flex: 1;
+        min-width: 0;
+        min-height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 15px 12px;
+        border: 1px solid transparent;
+        border-radius: 15px;
+        text-align: center;
+        text-decoration: none;
+        font: 700 15px/1.5 'Lato', Arial, sans-serif;
+        transition: background .2s, box-shadow .2s, transform .2s;
+    }
+    .lv-invoice-actions svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+    .lv-invoice-download {
+        background: #fae6ed;
+        color: #94536c;
+        cursor: pointer;
+    }
+    .lv-invoice-actions .lv-invoice-download { border-color: #dcb3c1; }
+    .lv-invoice-confirm {
+        background: linear-gradient(135deg, #bd6586, #a76a55);
+        color: #fff;
+        cursor: pointer;
+    }
+    .lv-invoice-actions .lv-invoice-confirm {
+        box-shadow: 0 5px 14px rgba(167, 106, 85, .18);
+    }
+    .lv-invoice-actions a:hover,
+    .lv-invoice-actions button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 7px 18px rgba(133, 86, 71, .16);
+    }
+    .lv-invoice-actions a:focus-visible,
+    .lv-invoice-actions button:focus-visible {
+        outline: 2px solid #94536c;
+        outline-offset: 3px;
+    }
+    .lv-invoice-disabled { background: #f1e8e5; color: #765b53; }
+    .lv-invoice-actions .lv-status-paid {
+        background: #e7efe6;
+        border-color: #bfd2bc;
+        color: #41684a;
+    }
+    .lv-invoice-actions .lv-status-waiting {
+        background: #fbf0dc;
+        border-color: #e9d3a8;
+        color: #805d25;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .lv-invoice-actions > * { transition: none; }
+        .lv-invoice-actions a:hover,
+        .lv-invoice-actions button:hover { transform: none; }
+    }
+    .lv-invoice-back { display: inline-block; margin-bottom: 18px; color: #87665d; text-decoration: none; }
 
-    document.addEventListener("keydown", function(e){
-        if(e.key === "Escape" && modal.classList.contains("active")){
-            closeModal();
+    /* 05. Responsive dan cetak */
+    @media (max-width: 600px) {
+        .lv-invoice { padding: 0 12px; margin-top: 20px; }
+        .lv-invoice-paper { padding: 20px; }
+        .lv-invoice-brand img { width: 45px; height: 45px; }
+        .lv-invoice h1, .lv-invoice h2 { font-size: 22px; }
+        .lv-invoice-info { grid-template-columns: 1fr; gap: 12px; }
+        .lv-invoice-actions { gap: 8px; }
+        .lv-invoice-actions > * { font-size: 13px; }
+        .lv-invoice-actions svg { width: 17px; height: 17px; }
+    }
+    @media (max-width: 420px) {
+        .lv-invoice-actions { flex-direction: column; }
+        .lv-invoice-total strong { font-size: 19px; }
+    }
+    @page { size: A4; margin: 15mm; }
+    @media print {
+        .lv-invoice { max-width: none; margin: 0; padding: 0; }
+        .lv-invoice-paper { border: 0; box-shadow: none; padding: 0; }
+        .lv-invoice-actions, .lv-invoice-back, .lv-print-only-control { display: none !important; }
+        .lv-invoice-table-wrap { overflow: visible; }
+        .lv-invoice-table tr, .lv-invoice-total { break-inside: avoid; }
+        .lv-invoice { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+    /* 07. Modal konfirmasi pembayaran */
+    .lv-payment-modal {
+        width: min(520px, calc(100% - 32px));
+        max-height: 88vh;
+        box-sizing: border-box;
+        padding: 0;
+        border: 1px solid #ead6d1;
+        border-radius: 22px;
+        background: #fffaf9;
+        color: #513630;
+        box-shadow: 0 24px 80px rgba(81, 54, 48, .22);
+        overflow: auto;
+        position: fixed;
+        inset: 50% auto auto 50%;
+        transform: translate(-50%, -50%);
+        margin: 0 !important;
+    }
+    .lv-payment-modal::backdrop {
+        background: rgba(65, 42, 39, .30);
+        backdrop-filter: blur(7px);
+        -webkit-backdrop-filter: blur(7px);
+    }
+    .lv-payment-form { padding: 28px; font-family: 'Lato', Arial, sans-serif; }
+    .lv-payment-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .lv-payment-heading h2 { margin: 0; font: 700 25px/1.3 'Playfair Display', Georgia, serif; }
+    .lv-payment-close {
+        flex: 0 0 34px; height: 34px; border: 0; border-radius: 50%;
+        background: #f6e7e5; color: #805a50; font-size: 23px; cursor: pointer;
+    }
+    .lv-payment-total { background: #f9e9ed; padding: 14px; border-radius: 12px; margin: 20px 0; display: flex; justify-content: space-between; gap: 8px; }
+    .lv-payment-form [hidden] { display: none !important; }
+    .lv-payment-form label { display: block; font-weight: 700; margin: 16px 0 8px; }
+    .lv-payment-form select, .lv-payment-form input[type="file"] {
+        width: 100%; box-sizing: border-box; padding: 12px;
+        border: 1px solid #e7d6d3; border-radius: 10px; background: white;
+        font: inherit; color: #513630;
+    }
+    .lv-payment-info { padding: 16px; margin-top: 16px; background: #fceef1; border-radius: 12px; }
+    .lv-payment-info p { margin: 8px 0; }
+    .lv-payment-form #lvSubmitPayment {
+        width: 100%; margin-top: 22px; padding: 14px 12px; border: 0;
+        border-radius: 12px; font: 700 15px/1.5 'Lato', Arial, sans-serif;
+        cursor: pointer;
+    }
+    .lv-payment-form #lvSubmitPayment:disabled { opacity: .65; cursor: wait; }
+    @media (max-width: 600px) { .lv-payment-form { padding: 20px; } }
+    @media print { .lv-payment-modal { display: none !important; } }
+</style>
+
+<section class="lv-invoice">
+    <?php if (!$mode_cetak): ?>
+        <a class="lv-invoice-back" href="<?= site_url('request_custom/detail/' . (int) $invoice->id_request); ?>">&larr; Kembali ke Detail Request</a>
+    <?php endif; ?>
+
+    <article class="lv-invoice-paper">
+        <!-- HEADER INVOICE -->
+        <header class="lv-invoice-header">
+            <div class="lv-invoice-brand">
+                <img src="<?= html_escape(base_url('assets/img/logo-lavera.png')); ?>" alt="Logo Lavéra">
+                <div>
+                    <h2>Lavéra</h2>
+                    <p class="lv-invoice-muted">Fashion &amp; Custom Outfit</p>
+                </div>
+            </div>
+            <div class="lv-invoice-heading">
+                <h1>INVOICE UANG MUKA</h1>
+                <p><?= html_escape($no_invoice); ?></p>
+                <p class="lv-invoice-status"><?= html_escape($status === 'belum_bayar' ? 'Belum Dibayar' : $label); ?></p>
+            </div>
+        </header>
+
+        <!-- INFORMASI CUSTOMER DAN PESANAN -->
+        <div class="lv-invoice-info">
+            <div>
+                <p class="lv-invoice-muted">Ditagihkan kepada</p>
+                <p><strong><?= html_escape($invoice->nama_user); ?></strong></p>
+                <p><?= html_escape($invoice->no_telepon); ?></p>
+                <p><?= html_escape($invoice->email); ?></p>
+            </div>
+            <div>
+                <p><span class="lv-invoice-muted">Tanggal Invoice:</span> <?= html_escape($tanggal_tampil); ?></p>
+                <p><span class="lv-invoice-muted">Referensi Request:</span> #<?= (int) $invoice->id_request; ?></p>
+                <p><span class="lv-invoice-muted">Estimasi Produksi:</span> <?= !empty($invoice->estimasi_waktu) ? (int) $invoice->estimasi_waktu . ' hari' : '-'; ?></p>
+            </div>
+        </div>
+
+        <!-- RINCIAN PRODUK -->
+        <div class="lv-invoice-table-wrap">
+            <table class="lv-invoice-table">
+                <thead>
+                    <tr>
+                        <th>No.</th>
+                        <th>Deskripsi</th>
+                        <th class="lv-num">Nominal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>1</td>
+                        <td><?= html_escape($invoice->kategori_custom); ?></td>
+                        <td class="lv-num"><?= $rupiah($invoice->estimasi_harga); ?></td>
+                    </tr>
+                    <tr>
+                        <td></td>
+                        <td>Diskon (<?= (int) $invoice->diskon_custom; ?>%)</td>
+                        <td class="lv-num">- <?= $rupiah($invoice->potongan); ?></td>
+                    </tr>
+                    <tr>
+                        <td></td>
+                        <td><strong>Total penawaran</strong></td>
+                        <td class="lv-num"><strong><?= $rupiah($invoice->total_setelah_diskon); ?></strong></td>
+                    </tr>
+                    <tr>
+                        <td></td>
+                        <td>Sisa pelunasan setelah DP dibayar</td>
+                        <td class="lv-num"><?= $rupiah($sisa_pelunasan); ?></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TOTAL TAGIHAN -->
+        <div class="lv-invoice-total">
+            <span>Total Tagihan Uang Muka</span>
+            <strong><?= $rupiah($invoice->nominal_invoice_dp); ?></strong>
+        </div>
+        <p class="lv-invoice-note">Estimasi produksi dihitung sejak pembayaran uang muka berhasil diverifikasi.</p>
+        <p class="lv-invoice-note">Invoice ini merupakan dokumen tagihan, bukan bukti penerimaan pembayaran.</p>
+    </article>
+
+    <!-- AKSI INVOICE -->
+    <?php if (!$mode_cetak): ?>
+        <div class="lv-invoice-actions">
+            <a class="lv-invoice-download" target="_blank" rel="noopener" href="<?= site_url('request_custom/download_invoice_dp/' . (int) $invoice->id_request); ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+                <span>Download PDF</span>
+            </a>
+            <?php if ($bisa_konfirmasi): ?>
+                <button type="button" class="lv-invoice-confirm" id="lvConfirmPayment">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>
+                    <span><?= html_escape($label); ?></span>
+                </button>
+            <?php else: ?>
+                <span class="lv-invoice-disabled <?= $status === 'berhasil' ? 'lv-status-paid' : (in_array($status, ['menunggu_verifikasi', 'menunggu_pembayaran_cash'], true) ? 'lv-status-waiting' : ''); ?>" role="status">
+                    <?php if ($status === 'berhasil'): ?>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                    <?php else: ?>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    <?php endif; ?>
+                    <span><?= html_escape($label); ?></span>
+                </span>
+            <?php endif; ?>
+        </div>
+        <?php if ($bisa_konfirmasi): ?>
+            <dialog class="lv-payment-modal" id="lvPaymentModal" aria-labelledby="lvPaymentTitle">
+            <form class="lv-payment-form" id="lvPaymentForm"
+                  action="<?= site_url('request_custom/konfirmasi_pembayaran_dp'); ?>"
+                  method="post" enctype="multipart/form-data">
+                <div class="lv-payment-heading">
+                    <h2 id="lvPaymentTitle">Konfirmasi Pembayaran DP</h2>
+                    <button type="button" class="lv-payment-close" id="lvPaymentClose" aria-label="Tutup">&times;</button>
+                </div>
+                <div class="lv-payment-total"><span>Total tagihan</span><strong><?= $rupiah($invoice->nominal_invoice_dp); ?></strong></div>
+                <?php if ($this->config->item('csrf_protection')): ?>
+                    <input type="hidden" name="<?= html_escape($this->security->get_csrf_token_name()); ?>"
+                           value="<?= html_escape($this->security->get_csrf_hash()); ?>">
+                <?php endif; ?>
+                <input type="hidden" name="id_request" value="<?= (int) $invoice->id_request; ?>">
+                <label for="lvPaymentMethod">Metode Pembayaran</label>
+                <select name="metode_pembayaran" id="lvPaymentMethod" required>
+                    <option value="">Pilih metode pembayaran</option>
+                    <option value="transfer">Transfer Bank</option>
+                    <option value="cash">Cash / Tunai</option>
+                </select>
+                <div class="lv-payment-info" id="lvTransferInfo" hidden>
+                    <strong>Bank Central Asia (BCA)</strong>
+                    <p>7435667040</p>
+                    <p>A/N LAVERA FASHION</p>
+                    <p>Silakan transfer sesuai nominal tagihan dan unggah bukti pembayaran.</p>
+                    <?php if (is_file(FCPATH . 'assets/img/qris-lavera.png')): ?>
+                        <img src="<?= base_url('assets/img/qris-lavera.png'); ?>" alt="QRIS Lavéra" style="display:block;max-width:180px;width:100%;height:auto;margin:12px auto;">
+                    <?php endif; ?>
+                    <label for="lvPaymentProof">Upload Bukti Pembayaran</label>
+                    <input type="file" name="bukti_pembayaran" id="lvPaymentProof"
+                           accept=".jpg,.jpeg,.png,.webp" disabled>
+                    <small>JPG, JPEG, PNG, WEBP. Maksimal 2 MB.</small>
+                </div>
+                <div class="lv-payment-info" id="lvCashInfo" hidden>
+                    <strong>Pembayaran Tunai</strong>
+                    <p>Silahkan bayar langsung ke store kami dengan alamat Jl Aria Santika No 43 A karawaci, Kota Tangerang, Banten.</p>
+                </div>
+                <button class="lv-invoice-confirm" type="submit" id="lvSubmitPayment">Konfirmasi Pembayaran</button>
+            </form>
+            </dialog>
+        <?php endif; ?>
+    <?php else: ?>
+        <div class="lv-invoice-actions">
+            <button type="button" class="lv-invoice-download" onclick="window.print()">Cetak / Simpan PDF</button>
+        </div>
+    <?php endif; ?>
+</section>
+
+<script>
+    (function () {
+        const confirm = document.getElementById('lvConfirmPayment');
+        const modal = document.getElementById('lvPaymentModal');
+        if (confirm && modal) {
+            let previousOverflow = '';
+            confirm.addEventListener('click', function () {
+                previousOverflow = document.body.style.overflow;
+                modal.showModal();
+                document.body.style.overflow = 'hidden';
+            });
+            document.getElementById('lvPaymentClose').addEventListener('click', function () {
+                modal.close();
+            });
+            modal.addEventListener('click', function (event) {
+                if (event.target === modal) {
+                    const rect = modal.getBoundingClientRect();
+                    if (event.clientX < rect.left || event.clientX > rect.right ||
+                        event.clientY < rect.top || event.clientY > rect.bottom) modal.close();
+                }
+            });
+            modal.addEventListener('close', function () {
+                document.body.style.overflow = previousOverflow;
+                confirm.focus();
+            });
         }
-    });
-
-    const metode = document.getElementById("metodeDpPayment");
-    const transfer = document.getElementById("dpTransferInfo");
-    const cash = document.getElementById("dpCashInfo");
-    const upload = document.getElementById("dpUploadGroup");
-    const bukti = document.getElementById("buktiDpPayment");
-
-    metode.addEventListener("change", function(){
-
-        const isTransfer = this.value === "transfer";
-        const isCash = this.value === "cash";
-
-        transfer.style.display = isTransfer ? "block" : "none";
-        cash.style.display = isCash ? "block" : "none";
-        upload.style.display = isTransfer ? "block" : "none";
-
-        bukti.required = isTransfer;
-        bukti.disabled = !isTransfer;
-
-        if(!isTransfer) bukti.value = "";
-    });
-
-    bukti.disabled = true;
-});
+        const form = document.getElementById('lvPaymentForm');
+        if (form) {
+            const method = document.getElementById('lvPaymentMethod');
+            const proof = document.getElementById('lvPaymentProof');
+            function syncPayment() {
+                const transfer = method.value === 'transfer';
+                document.getElementById('lvTransferInfo').hidden = !transfer;
+                document.getElementById('lvCashInfo').hidden = method.value !== 'cash';
+                proof.disabled = !transfer;
+                proof.required = transfer;
+                if (!transfer) proof.value = '';
+            }
+            method.addEventListener('change', syncPayment);
+            form.addEventListener('submit', function (event) {
+                if (method.value === 'transfer' && proof.files.length &&
+                    proof.files[0].size > 2 * 1024 * 1024) {
+                    event.preventDefault();
+                    alert('Ukuran bukti pembayaran maksimal 2 MB.');
+                    return;
+                }
+                const submit = document.getElementById('lvSubmitPayment');
+                if (submit.disabled) {
+                    event.preventDefault();
+                    return;
+                }
+                submit.disabled = true;
+                submit.textContent = 'Mengirim konfirmasi...';
+            });
+            syncPayment();
+        }
+        <?php if ($mode_cetak): ?>
+            window.addEventListener('load', function () {
+                window.print();
+            });
+        <?php endif; ?>
+    })();
 </script>
 
+<?php if (!$mode_cetak): ?>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const success = <?= json_encode($payment_success, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+            const error = <?= json_encode($payment_error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+            if (!success && !error) return;
+            if (typeof Swal === 'undefined') {
+                alert(error || success);
+                return;
+            }
+            Swal.fire({
+                title: error ? 'Konfirmasi Gagal' : 'Payment Confirmation Sent!',
+                text: error || success,
+                icon: error ? 'error' : 'success',
+                confirmButtonText: 'OK',
+                buttonsStyling: false,
+                backdrop: 'rgba(186, 137, 120, 0.25)',
+                customClass: {
+                    container: 'lavera-cart-backdrop',
+                    popup: 'lavera-cart-popup',
+                    actions: 'lavera-cart-actions',
+                    confirmButton: 'lavera-cart-confirm'
+                }
+            });
+        });
+    </script>
+    <?php $this->load->view('layouts/footer'); ?>
+<?php else: ?>
 </body>
 </html>
+<?php endif; ?>

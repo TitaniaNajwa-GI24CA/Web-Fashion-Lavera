@@ -28,17 +28,112 @@ class Pesanan_custom extends CI_Controller {
         $this->load->view('admin/layouts/footer');
     }
 
+    // Endpoint lama dipertahankan untuk kompatibilitas form.
     public function update_status()
     {
-        $id_pesanan = $this->input->post('id_pesanan', true);
+        $id = $this->id_pesanan_post();
+        $status = $this->input->post('status_pesanan', true);
+        if ($status !== 'diproses') {
+            $this->session->set_flashdata('error', 'Perubahan status tidak diizinkan pada tahap produksi.');
+            redirect('admin/pesanan-custom');
+            return;
+        }
+        $this->jalankan_produksi($id, false);
+    }
 
-        $data = [
-            'status_pesanan' => $this->input->post('status_pesanan', true)
-        ];
+    public function mulai_produksi()
+    {
+        $this->jalankan_produksi($this->id_pesanan_post(), false);
+    }
 
-        $this->Pesanan_custom_model->update_status($id_pesanan, $data);
+    public function selesaikan_produksi()
+    {
+        $this->jalankan_produksi($this->id_pesanan_post(), true);
+    }
 
-        $this->session->set_flashdata('success', 'Status pesanan custom berhasil diperbarui.');
+    private function id_pesanan_post()
+    {
+        if ($this->input->method(true) !== 'POST') {
+            show_error('Metode tidak diizinkan.', 405);
+        }
+        $id = filter_var($this->input->post('id_pesanan', true), FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
+        if ($id === false) {
+            show_error('ID pesanan tidak valid.', 400);
+        }
+        return $id;
+    }
+
+    private function jalankan_produksi($id, $selesai)
+    {
+        if (!$this->Pesanan_custom_model->get_detail($id)) {
+            show_404();
+        }
+        // Model menangani transaksi, locking, validasi DP dan notifikasi.
+        $hasil = $selesai
+            ? $this->Pesanan_custom_model->selesaikan_produksi($id)
+            : $this->Pesanan_custom_model->mulai_produksi($id);
+
+        if ($hasil) {
+            $pesan = $selesai
+                ? 'Produksi selesai. Tagihan pelunasan berhasil diterbitkan.'
+                : 'Produksi pesanan custom berhasil dimulai.';
+            $this->session->set_flashdata('success', $pesan);
+        } else {
+            $this->session->set_flashdata('error', 'Proses gagal. Periksa status pesanan, pembayaran DP, atau tagihan pelunasan yang sudah tersedia.');
+        }
+        redirect('admin/pesanan-custom');
+    }
+
+    public function kirim_pesanan()
+    {
+        $id = $this->id_pesanan_post();
+        $resi = $this->input->post('no_resi', true);
+        if (!is_string($resi) || trim($resi) === '' || strlen(trim($resi)) > 100 || preg_match('/[\x00-\x1F\x7F]/', $resi)) {
+            $this->session->set_flashdata('error', 'Nomor resi wajib diisi dan maksimal 100 karakter tanpa karakter kontrol.');
+            redirect('admin/pesanan-custom');
+            return;
+        }
+        $this->jalankan_pemenuhan($id, 'kirim', trim($resi));
+    }
+
+    public function siap_diambil()
+    {
+        $this->jalankan_pemenuhan($this->id_pesanan_post(), 'pickup');
+    }
+
+    public function konfirmasi_pengambilan()
+    {
+        $this->jalankan_pemenuhan($this->id_pesanan_post(), 'selesai');
+    }
+
+    private function jalankan_pemenuhan($id, $aksi, $resi = null)
+    {
+        if (!$this->Pesanan_custom_model->get_detail($id)) {
+            show_404();
+            return;
+        }
+        switch ($aksi) {
+            case 'kirim':
+                $hasil = $this->Pesanan_custom_model->kirim_pesanan($id, $resi);
+                $pesan = 'Pesanan custom berhasil dikirim. Nomor resi telah disimpan.';
+                break;
+            case 'pickup':
+                $hasil = $this->Pesanan_custom_model->siap_diambil($id);
+                $pesan = 'Pesanan custom siap diambil oleh customer.';
+                break;
+            case 'selesai':
+                $hasil = $this->Pesanan_custom_model->konfirmasi_pengambilan($id);
+                $pesan = 'Pengambilan berhasil dikonfirmasi. Pesanan custom selesai.';
+                break;
+            default:
+                show_error('Aksi tidak valid.', 400);
+                return;
+        }
+        if ($hasil) {
+            $this->session->set_flashdata('success', $pesan);
+        } else {
+            $this->session->set_flashdata('error', 'Proses gagal. Periksa status pesanan, pelunasan, metode pengambilan, dan data pengiriman.');
+        }
         redirect('admin/pesanan-custom');
     }
 

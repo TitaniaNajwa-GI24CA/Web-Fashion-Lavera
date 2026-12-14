@@ -284,35 +284,52 @@ class pesanan extends CI_Controller {
     }
 
     // DETAIL
-    public function detail($id_pesanan)
+    public function detail($id_pesanan = NULL)
     {
-        if($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'customer'){
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') != 'customer') {
             redirect('login_customer');
+            return;
         }
 
-        $id_user = $this->session->userdata('id_user');
+        if (!ctype_digit((string) $id_pesanan) || (int) $id_pesanan < 1) {
+            show_404();
+            return;
+        }
+
+        $id_pesanan = (int) $id_pesanan;
+        $id_user = (int) $this->session->userdata('id_user');
         $cek = $this->pesanan_model->get_detail_riwayat($id_pesanan, $id_user);
 
-        if(!$cek){
+        if (!$cek) {
             show_404();
+            return;
         }
 
-        if($cek->tipe_pesanan == 'custom'){
+        if ($cek->tipe_pesanan == 'custom') {
+            $pesanan = $this->pesanan_model->get_detail_custom($id_pesanan, $id_user);
+            if (!$pesanan) {
+                show_404();
+                return;
+            }
 
-            $data['pesanan'] =
-                $this->pesanan_model->get_detail_custom($id_pesanan, $id_user);
+            // Dokumen DP menggunakan referensi request dan pembayaran yang berbeda.
+            $data['pesanan'] = $pesanan;
+            $data['url_invoice_dp'] = !empty($pesanan->id_pembayaran_dp)
+                ? site_url('request_custom/invoice_dp/' . (int) $pesanan->id_request) : NULL;
+            $data['url_kwitansi_dp'] = !empty($pesanan->id_pembayaran_dp) &&
+                $pesanan->status_dp === 'berhasil'
+                ? site_url('request_custom/kwitansi_dp/' . (int) $pesanan->id_pembayaran_dp) : NULL;
+            $data['status_pembayaran_pelunasan'] = $pesanan->status_pembayaran_pelunasan;
 
+            $this->output->set_header('Cache-Control: private, no-store');
             $this->load->view('customer/riwayat_detail_custom', $data);
-
-        }else{
-
-            $data['pesanan'] = $cek;
-
-            $data['detail_produk'] =
-                $this->pesanan_model->get_detail_produk_pesanan($id_pesanan);
-
-            $this->load->view('customer/riwayat_detail', $data);
+            return;
         }
+
+        $data['pesanan'] = $cek;
+        $data['detail_produk'] = $this->pesanan_model->get_detail_produk_pesanan($id_pesanan);
+        $this->load->view('customer/riwayat_detail', $data);
     }
 
     // KONFIRMASI PENERIMAAN PESANAN DELIVERY
@@ -531,129 +548,17 @@ class pesanan extends CI_Controller {
     }
 
     // SIMPAN PEMBAYARAN CUSTOM
+    // Endpoint lama dinonaktifkan sampai alur pelunasan custom terintegrasi.
+    // DP dikonfirmasi melalui Request_custom/konfirmasi_pembayaran_dp.
     public function simpan_pembayaran_custom()
     {
-        if(
-        $this->session->userdata('login') != TRUE ||
-        $this->session->userdata('role') != 'customer'
-        ){
-        redirect('login_customer');
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') != 'customer') {
+            redirect('login_customer');
+            return;
         }
-
-        $id_pesanan       = $this->input->post('id_pesanan', true);
-        $id_pembayaran    = $this->input->post('id_pembayaran', true);
-        $jenis_pembayaran = $this->input->post('jenis_pembayaran', true);
-        $metode           = $this->input->post('metode_pembayaran', true);
-
-        $id_user = $this->session->userdata('id_user');
-
-        $pesanan =
-            $this->pesanan_model
-                ->get_detail_custom($id_pesanan, $id_user);
-
-        if(!$pesanan){
-            show_404();
-        }
-
-        $data_update = [
-            'metode_pembayaran' => $metode,
-            'tanggal_pembayaran' => date('Y-m-d H:i:s')
-        ];
-
-        if($metode == 'transfer'){
-
-            if(empty($_FILES['bukti_pembayaran']['name'])){
-
-                $this->session->set_flashdata(
-                    'error',
-                    'Bukti pembayaran wajib diupload.'
-                );
-
-                redirect('pesanan/detail/'.$id_pesanan);
-            }
-
-            $upload_path = FCPATH . 'assets/img/pembayaran/';
-
-            if(!is_dir($upload_path)){
-                mkdir($upload_path, 0777, true);
-            }
-
-            $config['upload_path']   = $upload_path;
-            $config['allowed_types'] = 'jpg|jpeg|png|webp';
-            $config['max_size']      = 2048;
-            $config['encrypt_name']  = TRUE;
-
-            $this->load->library('upload');
-            $this->upload->initialize($config);
-
-            if(!$this->upload->do_upload('bukti_pembayaran')){
-
-                $this->session->set_flashdata(
-                    'error',
-                    $this->upload->display_errors()
-                );
-
-                redirect('pesanan/detail/'.$id_pesanan);
-            }
-
-            $upload = $this->upload->data();
-
-            $data_update['bukti_pembayaran']
-                = $upload['file_name'];
-
-            $data_update['status_pembayaran']
-                = 'menunggu_verifikasi';
-        }
-
-        else{
-
-            $data_update['status_pembayaran']
-                = 'menunggu_pembayaran_cash';
-        }
-
-        $this->db
-            ->where('id_pembayaran', $id_pembayaran)
-            ->update('tbl_pembayaran', $data_update);
-
-        $this->pesanan_model->insert_notifikasi([
-
-            'id_customer'      => $pesanan->id_customer,
-            'id_pesanan'       => $id_pesanan,
-            'id_pembayaran'    => $id_pembayaran,
-            'id_request'       => $pesanan->id_request,
-
-            'target_role'      => 'kasir',
-
-            'jenis_notifikasi' => $jenis_pembayaran,
-
-            'judul_notifikasi' =>
-                $jenis_pembayaran == 'uang_muka_custom'
-                ? 'Pembayaran Uang Muka Baru'
-                : 'Pembayaran Pelunasan Baru',
-
-            'pesan_notifikasi' =>
-
-                $pesanan->nama_user .
-
-                (
-                    $jenis_pembayaran == 'uang_muka_custom'
-                    ? ' telah melakukan pembayaran uang muka untuk pesanan '
-                    : ' telah melakukan pembayaran pelunasan untuk pesanan '
-                )
-
-                . $pesanan->kode_pesanan,
-
-            'status_baca' => 'belum_dibaca'
-        ]);
-
-        $this->session->set_flashdata(
-            'payment_success',
-            'Pembayaran berhasil dikirim dan menunggu verifikasi kasir.'
-        );
-
-        redirect('pesanan/detail/'.$id_pesanan);
+        show_error('Konfirmasi pembayaran custom melalui halaman ini belum tersedia.', 403);
     }
-
 
     // ============================================================
     // INVOICE PAKAIAN JADI
@@ -746,65 +651,44 @@ class pesanan extends CI_Controller {
     }
 
     // DOWNLOAD INVOICE DP
-    public function download_invoice_dp($id_pesanan)
+    // Kompatibilitas URL lama: parameter tetap id_pesanan.
+    public function download_invoice_dp($id_pesanan = NULL)
     {
-        if(
-            $this->session->userdata('login') != TRUE ||
-            $this->session->userdata('role') != 'customer'
-        ){
-            redirect('login_customer');
-        }
-
-        $id_user = $this->session->userdata('id_user');
-
-        $data['pesanan'] =
-            $this->pesanan_model
-                ->get_detail_custom($id_pesanan, $id_user);
-
-        if(!$data['pesanan']){
-            show_404();
-        }
-
-        if(empty($data['pesanan']->id_pembayaran_dp)){
-            show_404();
-        }
-
-        $this->load->view('customer/invoice_dp', $data);
+        $pesanan = $this->detail_custom_untuk_dokumen($id_pesanan);
+        if (!$pesanan) return;
+        redirect('request_custom/download_invoice_dp/' . (int) $pesanan->id_request);
     }
 
-    // KWITANSI DP
-    public function kwitansi_dp($id_pesanan)
+    public function kwitansi_dp($id_pesanan = NULL)
     {
-        if(
-            $this->session->userdata('login') != TRUE ||
-            $this->session->userdata('role') != 'customer'
-        ){
+        $pesanan = $this->detail_custom_untuk_dokumen($id_pesanan);
+        if (!$pesanan) return;
+        if ($pesanan->status_dp !== 'berhasil') {
+            show_404();
+            return;
+        }
+        redirect('request_custom/kwitansi_dp/' . (int) $pesanan->id_pembayaran_dp);
+    }
+
+    private function detail_custom_untuk_dokumen($id_pesanan)
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') != 'customer') {
             redirect('login_customer');
+            return NULL;
         }
-
-        $id_user = $this->session->userdata('id_user');
-
-        $data['pesanan'] = $this->pesanan_model
-            ->get_detail_custom($id_pesanan, $id_user);
-
-        if(!$data['pesanan']){
+        if (!ctype_digit((string) $id_pesanan) || (int) $id_pesanan < 1) {
             show_404();
+            return NULL;
         }
-
-        // Memastikan pembayaran DP tersedia
-        if(empty($data['pesanan']->id_pembayaran_dp)){
-            show_404();
-        }
-
-        // Kwitansi hanya tersedia jika DP berhasil
-        if($data['pesanan']->status_dp != 'berhasil'){
-            show_404();
-        }
-
-        $this->load->view(
-            'customer/kwitansi_dp',
-            $data
+        $pesanan = $this->pesanan_model->get_detail_custom(
+            (int) $id_pesanan, (int) $this->session->userdata('id_user')
         );
+        if (!$pesanan || empty($pesanan->id_pembayaran_dp) || empty($pesanan->id_request)) {
+            show_404();
+            return NULL;
+        }
+        return $pesanan;
     }
 
     // NOTA PAKAIAN JADI
@@ -864,4 +748,203 @@ class pesanan extends CI_Controller {
 
         $this->load->view('customer/nota_custom', $data);
     }
+    // INVOICE PELUNASAN CUSTOM (CUSTOMER)
+    public function invoice_pelunasan($id_pesanan = NULL)
+    {
+        $this->tampilkan_invoice_pelunasan($id_pesanan, FALSE);
+    }
+
+    public function download_invoice_pelunasan($id_pesanan = NULL)
+    {
+        $this->tampilkan_invoice_pelunasan($id_pesanan, TRUE);
+    }
+
+    private function tampilkan_invoice_pelunasan($id_pesanan, $mode_cetak)
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'customer') {
+            redirect('login_customer');
+            return;
+        }
+
+        $id_user = (int) $this->session->userdata('id_user');
+        if ($id_user <= 0 || !ctype_digit((string) $id_pesanan) ||
+            (int) $id_pesanan <= 0) {
+            show_404();
+            return;
+        }
+
+        $invoice = $this->pesanan_model->get_invoice_pelunasan(
+            (int) $id_pesanan, $id_user
+        );
+
+        // Model memvalidasi kepemilikan, jenis pembayaran dan tagihan.
+        if (!$invoice) {
+            show_404();
+            return;
+        }
+
+        $data['invoice'] = $invoice;
+        $data['auto_print'] = (bool) $mode_cetak;
+        $this->output->set_header('Cache-Control: private, no-store');
+        $this->load->view('customer/invoice_pelunasan_custom', $data);
+    }
+
+    // KONFIRMASI PELUNASAN CUSTOM (CUSTOMER)
+    public function konfirmasi_pelunasan_custom()
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'customer') {
+            redirect('login_customer');
+            return;
+        }
+        if ($this->input->method() !== 'post') {
+            show_error('Metode request tidak diizinkan.', 405);
+            return;
+        }
+        $id_user = (int) $this->session->userdata('id_user');
+        $id = $this->input->post('id_pesanan');
+        if ($id_user <= 0 || !is_scalar($id) || !ctype_digit((string) $id) || (int) $id <= 0) {
+            show_404();
+            return;
+        }
+        $id = (int) $id;
+        $url = 'pesanan/invoice_pelunasan/' . $id;
+        $invoice = $this->pesanan_model->get_invoice_pelunasan($id, $id_user);
+        if (!$invoice) { show_404(); return; }
+        $metode = $this->input->post('metode_pembayaran');
+        $pengambilan = $this->input->post('metode_pengambilan');
+        $alamat = $this->input->post('alamat_pengiriman');
+        $ekspedisi = $this->input->post('ekspedisi');
+        if (!$invoice->boleh_konfirmasi || $invoice->status_pesanan !== 'diproses' ||
+            !in_array($metode, array('cash', 'transfer'), TRUE) ||
+            !in_array($pengambilan, array('pickup', 'delivery'), TRUE)) {
+            $this->session->set_flashdata('error', 'Konfirmasi tidak dapat diproses. Periksa pilihan dan status tagihan.');
+            redirect($url); return;
+        }
+        if ($pengambilan === 'delivery') {
+            if (!is_string($alamat) || trim($alamat) === '' ||
+                !in_array($ekspedisi, array('J&T', 'SiCepat', 'JNE', 'Ninja'), TRUE)) {
+                $this->session->set_flashdata('error', 'Alamat pengiriman dan ekspedisi wajib diisi.');
+                redirect($url); return;
+            }
+            $alamat = trim($alamat);
+        } else { $alamat = NULL; $ekspedisi = NULL; }
+        $bukti = NULL;
+        $path = FCPATH . 'assets/img/pembayaran/';
+        if ($metode === 'transfer') {
+            if (!isset($_FILES['bukti_pembayaran']['error']) ||
+                $_FILES['bukti_pembayaran']['error'] !== UPLOAD_ERR_OK ||
+                !isset($_FILES['bukti_pembayaran']['size']) ||
+                $_FILES['bukti_pembayaran']['size'] > 2097152) {
+                $this->session->set_flashdata('error', 'Unggah bukti pembayaran yang valid, maksimal 2 MB.');
+                redirect($url); return;
+            }
+            if ((!is_dir($path) && !mkdir($path, 0755, TRUE) && !is_dir($path)) || !is_writable($path)) {
+                $this->session->set_flashdata('error', 'Folder pembayaran tidak tersedia.');
+                redirect($url); return;
+            }
+            $this->load->library('upload');
+            $this->upload->initialize(array('upload_path' => $path,
+                'allowed_types' => 'jpg|jpeg|png|webp', 'max_size' => 2048,
+                'encrypt_name' => TRUE, 'detect_mime' => TRUE, 'overwrite' => FALSE));
+            if (!$this->upload->do_upload('bukti_pembayaran')) {
+                $this->session->set_flashdata('error', strip_tags($this->upload->display_errors()));
+                redirect($url); return;
+            }
+            $bukti = $this->upload->data('file_name');
+            if (!@getimagesize($path . $bukti)) {
+                @unlink($path . $bukti);
+                $this->session->set_flashdata('error', 'Bukti pembayaran harus berupa gambar valid.');
+                redirect($url); return;
+            }
+        }
+        $hasil = $this->pesanan_model->konfirmasi_pelunasan_custom(
+            $id, $id_user, $metode, $pengambilan, $alamat, $ekspedisi, $bukti
+        );
+        if (empty($hasil['success'])) {
+            if ($bukti && is_file($path . $bukti)) { @unlink($path . $bukti); }
+            $this->session->set_flashdata('error', isset($hasil['message']) ? $hasil['message'] : 'Konfirmasi gagal.');
+            redirect($url); return;
+        }
+        // Bukti lama dipertahankan agar tidak menghapus arsip transaksi lain.
+        $this->session->set_flashdata('payment_success', $hasil['message']);
+        redirect($url);
+    }
+
+    // KWITANSI PELUNASAN CUSTOM (CUSTOMER)
+    public function kwitansi_pelunasan($id_pembayaran = NULL)
+    {
+        $this->tampilkan_kwitansi_pelunasan($id_pembayaran, FALSE);
+    }
+
+    public function download_kwitansi_pelunasan($id_pembayaran = NULL)
+    {
+        $this->tampilkan_kwitansi_pelunasan($id_pembayaran, TRUE);
+    }
+
+    private function tampilkan_kwitansi_pelunasan($id_pembayaran, $mode_cetak)
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'customer') {
+            redirect('login_customer');
+            return;
+        }
+        $id_user = (int) $this->session->userdata('id_user');
+        if ($id_user <= 0 || !is_scalar($id_pembayaran) ||
+            !ctype_digit((string) $id_pembayaran) || (int) $id_pembayaran <= 0) {
+            show_404();
+            return;
+        }
+        $kwitansi = $this->pesanan_model->get_kwitansi_pelunasan(
+            (int) $id_pembayaran, $id_user
+        );
+        if (!$kwitansi) {
+            show_404();
+            return;
+        }
+        $data['kwitansi'] = $kwitansi;
+        $data['auto_print'] = (bool) $mode_cetak;
+        $this->output->set_header('Cache-Control: private, no-store');
+        $this->load->view('customer/kwitansi_pelunasan_custom', $data);
+    }
+
+
+    // KONFIRMASI PENERIMAAN DELIVERY CUSTOM (CUSTOMER)
+    public function konfirmasi_penerimaan_custom()
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'customer') {
+            redirect('login_customer');
+            return;
+        }
+        if ($this->input->method() !== 'post') {
+            show_error('Metode request tidak diizinkan.', 405);
+            return;
+        }
+        $raw = $this->input->post('id_pesanan');
+        $id_pesanan = is_scalar($raw) ? filter_var($raw, FILTER_VALIDATE_INT,
+            array('options' => array('min_range' => 1))) : FALSE;
+        $id_user = (int) $this->session->userdata('id_user');
+        if (!$id_pesanan || $id_user <= 0) {
+            show_error('Data pesanan tidak valid.', 400);
+            return;
+        }
+        $pesanan = $this->pesanan_model->get_detail_custom($id_pesanan, $id_user);
+        if (!$pesanan) {
+            show_404();
+            return;
+        }
+        // Model menangani transaksi, row locking, validasi dan notifikasi Admin.
+        $ok = $this->pesanan_model->konfirmasi_penerimaan_custom($id_pesanan, $id_user);
+        if ($ok) {
+            $this->session->set_flashdata('penerimaan_success',
+                'Terima kasih! Pesanan custom berhasil dikonfirmasi dan telah selesai.');
+        } else {
+            $this->session->set_flashdata('error',
+                'Konfirmasi penerimaan gagal. Pastikan pesanan delivery sudah dikirim, lunas, dan belum selesai. Jika masih gagal, hubungi Admin.');
+        }
+        redirect('pesanan/detail/' . $id_pesanan);
+    }
+
 }

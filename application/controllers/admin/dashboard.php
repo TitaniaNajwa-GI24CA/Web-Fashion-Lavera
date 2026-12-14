@@ -7,6 +7,7 @@ class dashboard extends CI_Controller {
     {
         parent::__construct();
         $this->load->model('admin/dashboard_model');
+        $this->load->model('Notifikasi_model');
 
         if ($this->session->userdata('login') != TRUE || $this->session->userdata('role') != 'admin') {
             redirect('staff-login');
@@ -22,8 +23,8 @@ class dashboard extends CI_Controller {
         $data['total_pesanan']      = $this->dashboard_model->total_pesanan();
         $data['request_custom']     = $this->dashboard_model->total_request_custom();
         $data['pendapatan']         = $this->dashboard_model->total_pendapatan();
-        $data['notifikasi']         = $this->dashboard_model->get_notifikasi_admin($id_user);
-        $data['jumlah_notifikasi_baru'] = $this->dashboard_model->jumlah_notifikasi_baru();
+        $data['notifikasi']         = $this->Notifikasi_model->get_all_staff($id_user, 'admin');
+        $data['jumlah_notifikasi_baru'] = $this->Notifikasi_model->count_unread_staff($id_user, 'admin');
         $data['grafik_penjualan']   = $this->dashboard_model->grafik_penjualan();
 
         $this->load->view('admin/layouts/header');
@@ -33,20 +34,20 @@ class dashboard extends CI_Controller {
         $this->load->view('admin/layouts/footer');
     }
 
+    // Buka notifikasi milik Admin dan arahkan ke transaksi terkait.
     public function baca_notifikasi($id_notifikasi = null)
     {
         $id_user = (int) $this->session->userdata('id_user');
 
-        if (!$id_user || !ctype_digit((string) $id_notifikasi) || (int) $id_notifikasi < 1) {
+        if (!$id_user || !ctype_digit((string) $id_notifikasi) ||
+            (int) $id_notifikasi < 1) {
             show_404();
             return;
         }
 
-        $notifikasi = $this->db
-            ->where('id_notifikasi', (int) $id_notifikasi)
-            ->where('id_user', $id_user)
-            ->where('target_role', 'admin')
-            ->get('tbl_notifikasi')->row();
+        $notifikasi = $this->Notifikasi_model->get_detail_staff(
+            (int) $id_notifikasi, $id_user, 'admin'
+        );
 
         if (!$notifikasi) {
             show_404();
@@ -54,43 +55,22 @@ class dashboard extends CI_Controller {
         }
 
         $tujuan = 'admin/dashboard';
-        $id_pesanan = (int) $notifikasi->id_pesanan;
-        $id_request = (int) $notifikasi->id_request;
+        $id_pesanan = (int) $notifikasi->referensi_pesanan;
+        $id_request = (int) $notifikasi->referensi_request;
 
-        if (!$id_pesanan && !empty($notifikasi->id_pembayaran)) {
-            $pembayaran = $this->db->get_where('tbl_pembayaran', [
-                'id_pembayaran' => (int) $notifikasi->id_pembayaran
-            ])->row();
-
-            if ($pembayaran) {
-                $id_pesanan = (int) $pembayaran->id_pesanan;
-                $id_request = $id_request ?: (int) $pembayaran->id_request;
-            }
-        }
-
-        if ($id_pesanan) {
-            $pesanan = $this->db->get_where('tbl_pesanan', [
-                'id_pesanan' => $id_pesanan
-            ])->row();
-
-            if ($pesanan) {
-                if ($pesanan->tipe_pesanan === 'pakaian_jadi') {
-                    $tujuan = 'admin/detail-pesanan/' . $id_pesanan;
-                } elseif ($pesanan->tipe_pesanan === 'custom') {
-                    $tujuan = 'admin/detail-pesanan-custom/' . $id_pesanan;
-                }
-            }
-        }
-
-        if ($tujuan === 'admin/dashboard' && $id_request) {
+        // Pesanan custom baru tersedia setelah DP berhasil diverifikasi.
+        if ($id_pesanan > 0 && $notifikasi->tipe_pesanan === 'pakaian_jadi') {
+            $tujuan = 'admin/detail-pesanan/' . $id_pesanan;
+        } elseif ($id_pesanan > 0 && $notifikasi->tipe_pesanan === 'custom') {
+            $tujuan = 'admin/detail-pesanan-custom/' . $id_pesanan;
+        } elseif ($id_request > 0) {
             $tujuan = 'admin/request-custom';
         }
 
-        $berhasil = $this->db
-            ->where('id_notifikasi', (int) $id_notifikasi)
-            ->where('id_user', $id_user)
-            ->where('target_role', 'admin')
-            ->update('tbl_notifikasi', ['status_baca' => 'dibaca']);
+        // Status baca hanya diperbarui untuk akun Admin yang sedang login.
+        $berhasil = $this->Notifikasi_model->mark_staff_as_read(
+            (int) $id_notifikasi, $id_user, 'admin'
+        );
 
         if (!$berhasil) {
             show_error('Status baca notifikasi gagal diperbarui.', 500);

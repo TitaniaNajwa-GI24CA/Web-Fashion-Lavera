@@ -366,40 +366,6 @@
     </script>
 <?php endif; ?>
 
-    }
-    #laveraRequestSuccess .request-success-secondary {
-        background: transparent;
-        color: #92566e;
-    }
-</style>
-<dialog id="laveraRequestSuccess" aria-labelledby="laveraRequestTitle" aria-describedby="laveraRequestMessage">
-    <div class="request-success-icon" aria-hidden="true">&#10003;</div>
-    <h2 id="laveraRequestTitle">Request Berhasil!</h2>
-    <p id="laveraRequestMessage">Request custom kamu berhasil diajukan. Silakan menunggu hasil validasi dari admin Lavéra.</p>
-    <a class="request-success-action request-success-primary"
-       href="<?= html_escape(site_url('riwayat-pesanan?filter=custom&subfilter=request')); ?>">
-        Lihat Riwayat Request
-    </a>
-    <form method="dialog">
-        <button type="submit" class="request-success-action request-success-secondary">Kembali Berbelanja</button>
-    </form>
-</dialog>
-<script>
-    (function () {
-        const popup = document.getElementById('laveraRequestSuccess');
-        if (!popup) return;
-        if (typeof popup.showModal === 'function') {
-            popup.showModal();
-        } else {
-            popup.setAttribute('open', '');
-            popup.querySelector('form').addEventListener('submit', function (event) {
-                event.preventDefault();
-                popup.removeAttribute('open');
-            });
-        }
-    })();
-</script>
-<?php endif; ?>
 
 <?php if ((int) $this->session->flashdata('request_success_id') > 0): ?>
 <style>

@@ -2,9 +2,10 @@
 $this->load->view('layouts/header');
 $r = $request;
 $approved = in_array($r->status_request, ['Disetujui', 'Menunggu Uang Muka', 'Uang Muka Terverifikasi'], TRUE);
-$ordered = !empty($r->id_pesanan);
+$ordered = !empty($r->id_pesanan) && $r->status_dp === 'berhasil';
+$has_invoice = !empty($r->id_pembayaran_dp);
 $rupiah = function ($value) {
-    return $value === NULL ? 'Belum ditentukan' : 'Rp ' . number_format((float) $value, 0, ',', '.');
+    return $value === NULL ? 'Belum ditentukan' : 'Rp ' . number_format((float) $value, ((float) $value == floor((float) $value) ? 0 : 2), ',', '.');
 };
 $dp_labels = [
     'belum_bayar' => 'Belum dibayar',
@@ -44,6 +45,7 @@ $dp_labels = [
 .lv-request-detail .rd-btn { display: inline-flex; justify-content: center; align-items: center; padding: 12px 20px; border: 1px solid #dfbdc9; border-radius: 24px; background: #fff; color: #92566e; text-decoration: none; font: inherit; }
 .lv-request-detail .rd-primary { background: #b77b90; border-color: #b77b90; color: #fff; width: 100%; margin-top: 16px; }
 .lv-request-detail .rd-note { background: #faf0f3; padding: 14px; border-radius: 12px; line-height: 1.6; margin-top: 16px; }
+.lv-request-detail .rd-disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 800px) {
     .lv-request-detail .rd-grid { grid-template-columns: 1fr; }
 }
@@ -59,7 +61,7 @@ $dp_labels = [
                 <h1>Detail Request Custom</h1>
                 <p class="rd-muted">REQ-<?= str_pad((string) $r->id_request, 6, '0', STR_PAD_LEFT) ?> · <?= html_escape(date('d/m/Y H:i', strtotime($r->tanggal_request))) ?></p>
             </div>
-            <a class="rd-btn" href="<?= site_url('request_custom/riwayat') ?>">Kembali ke Riwayat Request</a>
+            <a class="rd-btn" href="<?= site_url('riwayat-pesanan') . '?filter=custom&subfilter=request' ?>">Kembali ke Riwayat Request</a>
         </div>
         <div class="rd-grid">
             <div class="rd-left">
@@ -97,6 +99,7 @@ $dp_labels = [
                 <span class="rd-status <?= $ordered || $approved ? 'rd-approved' : ($r->status_request === 'Ditolak' ? 'rd-rejected' : '') ?>"><?= html_escape($ordered ? 'Menjadi Pesanan' : $r->status_request) ?></span>
                 <?php if ($approved || $ordered): ?>
                     <div class="rd-line"><span>Estimasi pengerjaan</span><strong><?= $r->estimasi_waktu === NULL ? 'Belum ditentukan' : (int) $r->estimasi_waktu . ' hari' ?></strong></div>
+                    <p class="rd-muted">Estimasi produksi dihitung sejak DP berhasil diverifikasi.</p>
                     <div class="rd-line"><span>Estimasi harga</span><strong><?= $rupiah($r->estimasi_harga) ?></strong></div>
                     <div class="rd-line"><span>Diskon</span><strong><?= html_escape($r->diskon_custom) ?>%</strong></div>
                     <div class="rd-line"><span>Nominal diskon</span><strong><?= $rupiah($r->estimasi_harga === NULL || $r->total_setelah_diskon === NULL ? NULL : (float) $r->estimasi_harga - (float) $r->total_setelah_diskon) ?></strong></div>
@@ -104,13 +107,28 @@ $dp_labels = [
                         <span>Total harga setelah diskon</span>
                         <h2 style="margin:8px 0 0"><?= $rupiah($r->total_setelah_diskon) ?></h2>
                     </div>
-                    <div class="rd-line"><span>Uang muka</span><strong><?= $rupiah($r->uang_muka) ?></strong></div>
-                    <div class="rd-line"><span>Estimasi pelunasan</span><strong><?= $rupiah($r->estimasi_pelunasan) ?></strong></div>
+                    <div class="rd-line"><span>Tagihan uang muka</span><strong><?= $rupiah($has_invoice ? $r->nominal_invoice_dp : $r->uang_muka) ?></strong></div>
+                    <div class="rd-line"><span>Sisa pelunasan setelah DP dibayar</span><strong><?= $rupiah($r->estimasi_pelunasan) ?></strong></div>
                     <div class="rd-line"><span>Status DP</span><strong><?= html_escape(isset($dp_labels[$r->status_dp]) ? $dp_labels[$r->status_dp] : 'Tagihan belum tersedia') ?></strong></div>
                     <?php if ($ordered): ?>
                         <a class="rd-btn rd-primary" href="<?= site_url('pesanan/detail/' . (int) $r->id_pesanan) ?>">Lihat Pesanan</a>
                     <?php else: ?>
-                        <p class="rd-note">Pesanan terbentuk setelah uang muka berhasil diverifikasi. Akses invoice DP akan tersedia setelah fitur pembayaran custom diperbarui.</p>
+                        <?php if ($has_invoice): ?>
+                            <a class="rd-btn rd-primary" href="<?= site_url('request_custom/invoice_dp/' . (int) $r->id_request) ?>">
+                                Lihat Invoice Uang Muka
+                            </a>
+                            <?php if ($r->status_dp === 'menunggu_verifikasi'): ?>
+                                <p class="rd-note">Pembayaran sedang diperiksa oleh kasir.</p>
+                            <?php elseif ($r->status_dp === 'ditolak'): ?>
+                                <p class="rd-note">Pembayaran ditolak. Silakan cek invoice untuk informasi pembayaran.</p>
+                            <?php elseif ($r->status_dp === 'berhasil'): ?>
+                                <p class="rd-note">DP terverifikasi, tetapi data pesanan belum tersedia. Hubungi admin.</p>
+                            <?php else: ?>
+                                <p class="rd-note">Pesanan terbentuk setelah uang muka berhasil diverifikasi.</p>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <p class="rd-note">Tagihan uang muka belum tersedia. Hubungi admin jika diperlukan.</p>
+                        <?php endif; ?>
                     <?php endif; ?>
                 <?php elseif ($r->status_request === 'Ditolak'): ?>
                     <p class="rd-note">Request ini tidak disetujui oleh admin.</p>
