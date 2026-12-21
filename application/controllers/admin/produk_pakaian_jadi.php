@@ -21,7 +21,11 @@ class produk_pakaian_jadi extends CI_Controller {
 
         $data['page_title'] = 'Data Produk Pakaian Jadi';
         $data['page_subtitle'] = 'Kelola semua produk pakaian jadi yang tersedia di Lavéra Fashion.';
-        $data['produk'] = $this->produk_pakaian_jadi_model->get_all();
+        // Gunakan satu daftar produk untuk tabel dan ringkasan stok.
+        $data['produk'] = $this->produk_pakaian_jadi_model
+            ->get_produk_monitoring_stok();
+        $data['ringkasan_stok'] = $this->produk_pakaian_jadi_model
+            ->get_ringkasan_stok($data['produk']);
 
         $this->load->view('admin/layouts/header');
         $this->load->view('admin/layouts/sidebar');

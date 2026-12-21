@@ -1,247 +1,204 @@
+<?php
+$rupiah = function ($nilai) { return 'Rp ' . number_format((float) $nilai, ((float) $nilai == floor((float) $nilai) ? 0 : 2), ',', '.'); };
+$tanggal = function ($nilai) { return !empty($nilai) && strtotime($nilai) ? date('d/m/Y', strtotime($nilai)) : '-'; };
+$delivery = $nota->metode_pengambilan === 'delivery';
+$kembali = site_url('pesanan/detail/' . (int) $nota->id_pesanan);
+?>
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <title>Nota Custom - <?= $nota->kode_pesanan; ?></title>
-    <style>
-        body{
-            margin:0;
-            padding:40px;
-            background:#fff0f4;
-            font-family:'Cormorant Garamond', serif;
-            color:#4b2f28;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= html_escape($nota->no_nota); ?></title>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@500;600&display=swap');
 
-        .nota-box{
-            max-width:850px;
-            margin:auto;
-            background:white;
-            border-radius:32px;
-            padding:40px;
-        }
+    /* 01. Layout dan tipografi */
+    .lv-nota {
+        max-width: 900px;
+        margin: 40px auto 60px;
+        padding: 0 20px;
+        color: #513630;
+        font: 400 15px/1.6 'Lato', Arial, sans-serif;
+    }
+    .lv-nota * { box-sizing: border-box; }
+    .lv-nota-paper {
+        background: #fff;
+        border: 1px solid #eeded8;
+        border-radius: 24px;
+        padding: 40px;
+        box-shadow: 0 12px 36px #85564712;
+    }
+    .lv-nota h1, .lv-nota h2, .lv-nota p { margin: 0; }
+    .lv-nota h1, .lv-nota h2 {
+        font-family: 'Playfair Display', Georgia, serif;
+        font-weight: 600;
+    }
+    .lv-nota h1 { font-size: 32px; }
+    .lv-nota h2 { font-size: 28px; }
+    .lv-nota-muted { color: #87665d; font-size: 13px; }
 
-        .nota-header{
-            display:flex;
-            align-items:center;
-            gap:35px;
-            border-bottom:1px dashed #efd5dc;
-            padding-bottom:25px;
-            margin-bottom:30px;
-        }
+    /* 02. Header invoice */
+    .lv-nota-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid #e8d5cd;
+    }
+    .lv-nota-brand { display: flex; align-items: center; gap: 14px; }
+    .lv-nota-brand img {
+        width: 70px;
+        height: 70px;
+        object-fit: contain;
+        flex-shrink: 0;
+    }
+    .lv-nota-heading { text-align: right; }
+    .lv-nota-status { font-size: 13px; font-weight: 700; color: #87665d; }
+    .lv-nota-info {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        padding: 26px 0;
+        overflow-wrap: anywhere;
+    }
+    .lv-nota-info p { margin-bottom: 5px; }
 
-        .nota-header img{
-            width:140px;
-        }
+    /* 03. Rincian produk dan total */
+    .lv-nota-table-wrap { overflow-x: auto; }
+    .lv-nota-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .lv-nota-table th { background: #fcf0f2; text-align: left; }
+    .lv-nota-table th, .lv-nota-table td {
+        padding: 13px 10px;
+        border-bottom: 1px solid #eededb;
+        vertical-align: top;
+    }
+    .lv-nota-table .lv-num { text-align: right; white-space: nowrap; }
+    .lv-nota-total {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        margin-top: 24px;
+        padding: 20px;
+        border-radius: 14px;
+        background: #fff5f6;
+        font-weight: 700;
+    }
+    .lv-nota-total strong { font-size: 24px; }
+    .lv-nota-note { margin-top: 20px !important; color: #87665d; font-size: 13px; }
 
-        .nota-title{
-            flex:1;
-            text-align:center;
-        }
+    /* 04. Tombol aksi */
+    .lv-nota-actions { display: flex; gap: 16px; margin-top: 22px; }
+    .lv-nota-actions > * {
+        flex: 1;
+        min-width: 0;
+        padding: 15px 12px;
+        border: 0;
+        border-radius: 15px;
+        text-align: center;
+        text-decoration: none;
+        font: 700 15px/1.5 'Lato', Arial, sans-serif;
+    }
+    .lv-nota-download { background: #fce6ee; color: #a65d74; }
+    .lv-nota-confirm { background: linear-gradient(135deg, #e99bb2, #c78973); color: #fff; cursor: pointer; }
+    .lv-nota-disabled { background: #f1e8e5; color: #87665d; }
+    .lv-nota-back { display: inline-block; margin-bottom: 18px; color: #87665d; text-decoration: none; }
 
-        .nota-title small{
-            color:#e38ca5;
-            font-weight:700;
-        }
-
-        .nota-title h1{
-            margin:10px 0;
-            font-size:52px;
-            font-family:'Cormorant Garamond', serif;
-        }
-
-        .nota-section{
-            margin-top:25px;
-        }
-
-        .nota-grid{
-            display:grid;
-            grid-template-columns:1fr 1fr;
-            gap:14px;
-        }
-
-        .nota-info{
-            background:#fff7fa;
-            border-radius:18px;
-            padding:16px;
-        }
-
-        .nota-info small{
-            display:block;
-            color:#9b7c73;
-            margin-bottom:6px;
-        }
-
-        table{
-            width:100%;
-            border-collapse:collapse;
-            margin-top:14px;
-        }
-
-        th{
-            background:#fff0f5;
-            color:#9b536b;
-            padding:14px;
-            text-align:left;
-        }
-
-        td{
-            padding:14px;
-            border-bottom:1px solid #f4dbe2;
-        }
-
-        .nota-total{
-            margin-top:25px;
-            padding:20px;
-            background:#fff0f5;
-            border-radius:22px;
-            text-align:right;
-        }
-
-        .nota-total h2{
-            margin:8px 0 0;
-            font-size:32px;
-        }
-
-        .print-area{
-            text-align:center;
-            margin-top:30px;
-        }
-
-        .print-area button{
-            border:none;
-            border-radius:999px;
-            padding:14px 30px;
-            background:linear-gradient(135deg,#ef9eb8,#c7826b);
-            color:white;
-            font-weight:700;
-            cursor:pointer;
-        }
-
-        @media print{
-            body{
-                background:white;
-                padding:0;
-            }
-
-            .nota-box{
-                border-radius:0;
-            }
-
-            .print-area{
-                display:none;
-            }
-        }
-    </style>
+    /* 05. Responsive dan cetak */
+    @media (max-width: 600px) {
+        .lv-nota { padding: 0 12px; margin-top: 20px; }
+        .lv-nota-paper { padding: 20px; }
+        .lv-nota-brand img { width: 45px; height: 45px; }
+        .lv-nota h1, .lv-nota h2 { font-size: 22px; }
+        .lv-nota-info { grid-template-columns: 1fr; gap: 12px; }
+        .lv-nota-actions { gap: 8px; }
+        .lv-nota-actions > * { font-size: 13px; }
+        .lv-nota-total strong { font-size: 19px; }
+    }
+    @page { size: A4; margin: 15mm; }
+    @media print {
+        .lv-nota { max-width: none; margin: 0; padding: 0; }
+        .lv-nota-paper { border: 0; box-shadow: none; padding: 0; }
+        .lv-nota-actions, .lv-nota-back, .lv-print-only-control { display: none !important; }
+        .lv-nota-table-wrap { overflow: visible; }
+        .lv-nota-table tr, .lv-nota-total { break-inside: avoid; }
+        .lv-nota { font-size: 12px; }
+        .lv-nota-header { padding-bottom: 12px; }
+        .lv-nota-info { padding: 12px 0; gap: 14px; grid-template-columns: 1fr 1fr; }
+        .lv-nota-table { font-size: 12px; }
+        .lv-nota-table th, .lv-nota-table td { padding: 6px 8px; }
+        .lv-nota-total { margin-top: 12px; padding: 12px; }
+        .lv-nota-note { margin-top: 10px !important; }
+        .lv-nota { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    }
+</style>
+<style>body { margin: 0; background: #fffaf9; } @media print { body { background: white; } }</style>
 </head>
 <body>
-
-<div class="nota-box">
-
-    <div class="nota-header">
-        <img src="<?= base_url('assets/img/logo-lavera.png'); ?>">
-
-        <div class="nota-title">
-            <small>Lavéra Custom Receipt</small>
-            <h1>Nota Custom</h1>
-            <span><?= $nota->kode_pesanan; ?></span>
-        </div>
-    </div>
-
-    <div class="nota-section">
-        <h3>Data Customer</h3>
-
-        <div class="nota-grid">
-            <div class="nota-info">
-                <small>Nama Customer</small>
-                <b><?= $nota->nama_user; ?></b>
+<section class="lv-nota">
+    <article class="lv-nota-paper">
+        <header class="lv-nota-header">
+            <div class="lv-nota-brand">
+                <img src="<?= html_escape(base_url('assets/img/logo-lavera.png')); ?>" alt="Logo Lavéra">
+                <div><h2>Lavéra</h2><p class="lv-nota-muted">Fashion &amp; Custom Outfit</p></div>
             </div>
-
-            <div class="nota-info">
-                <small>No. Telepon</small>
-                <b><?= $nota->no_telepon; ?></b>
+            <div class="lv-nota-heading">
+                <h1>NOTA PENJUALAN</h1>
+                <p><?= html_escape($nota->no_nota); ?></p>
+                <p class="lv-nota-status">Selesai &amp; Lunas</p>
+                <p class="lv-nota-muted">Tanggal Nota: <?= $tanggal($nota->tanggal_selesai ?? NULL); ?></p>
             </div>
-
-            <div class="nota-info">
-                <small>Alamat</small>
-                <b><?= $nota->alamat; ?></b>
+        </header>
+        <div class="lv-nota-info">
+            <div>
+                <p class="lv-nota-muted">Data Customer</p>
+                <p><strong><?= html_escape($nota->nama_user); ?></strong></p>
+                <p><?= html_escape($nota->email ?? '-'); ?></p>
+                <p><?= html_escape($nota->no_telepon ?: '-'); ?></p>
+                <p><?= nl2br(html_escape(($delivery ? $nota->alamat_pengiriman : $nota->alamat) ?: '-')); ?></p>
             </div>
-
-            <div class="nota-info">
-                <small>Tanggal Pesanan</small>
-                <b><?= date('d M Y H:i', strtotime($nota->tanggal_pesanan)); ?></b>
+            <div>
+                <p>Kode Pesanan: <?= html_escape($nota->kode_pesanan); ?></p>
+                <p>Tanggal Pesanan: <?= $tanggal($nota->tanggal_pesanan); ?></p>
+                <p>Tanggal Selesai: <?= $tanggal($nota->tanggal_selesai); ?></p>
+                <p>Pengambilan: <?= $delivery ? 'Delivery' : 'Pickup'; ?></p>
+                <?php if ($delivery): ?>
+                    <p>Ekspedisi: <?= html_escape($nota->ekspedisi ?: '-'); ?></p>
+                    <p>Nomor Resi: <?= html_escape($nota->no_resi ?: '-'); ?></p>
+                <?php endif; ?>
             </div>
         </div>
-    </div>
-
-    <div class="nota-section">
-        <h3>Informasi Custom</h3>
-
-        <div class="nota-grid">
-            <div class="nota-info">
-                <small>Kategori Custom</small>
-                <b><?= $nota->kategori_custom; ?></b>
-            </div>
-
-            <div class="nota-info">
-                <small>Status Pesanan</small>
-                <b><?= ucwords(str_replace('_',' ', $nota->status_pesanan)); ?></b>
-            </div>
-
-            <div class="nota-info">
-                <small>Detail Custom</small>
-                <b><?= $nota->detail_custom; ?></b>
-            </div>
-
-            <div class="nota-info">
-                <small>Diskon Custom</small>
-                <b><?= $nota->diskon_custom; ?>%</b>
-            </div>
+        <div class="lv-nota-table-wrap">
+            <table class="lv-nota-table">
+                <thead><tr><th>Rincian Pesanan Custom</th><th class="lv-num">Nominal</th></tr></thead>
+                <tbody>
+                    <tr><td><strong><?= html_escape($nota->kategori_custom); ?></strong><div class="lv-nota-muted" style="overflow-wrap:anywhere;white-space:pre-wrap"><?= html_escape($nota->detail_custom); ?></div></td><td class="lv-num"><?= $rupiah($nota->estimasi_harga); ?></td></tr>
+                    <tr><td>Diskon (<?= (int) $nota->diskon_custom; ?>%)</td><td class="lv-num">- <?= $rupiah($nota->potongan); ?></td></tr>
+                    <tr><td><strong>Total Pesanan</strong></td><td class="lv-num"><strong><?= $rupiah($nota->total_pesanan); ?></strong></td></tr>
+                </tbody>
+            </table>
+            <table class="lv-nota-table" style="margin-top:18px">
+                <thead><tr><th>Rincian Pembayaran</th><th class="lv-num">Nominal</th></tr></thead>
+                <tbody>
+                    <tr><td>Uang Muka<div class="lv-nota-muted"><?= $tanggal($nota->tanggal_dp); ?> · <?= $nota->metode_dp === 'cash' ? 'Tunai' : 'Transfer'; ?></div></td><td class="lv-num"><?= $rupiah($nota->jumlah_dp); ?></td></tr>
+                    <tr><td>Pelunasan<div class="lv-nota-muted"><?= $tanggal($nota->tanggal_pelunasan); ?> · <?= $nota->metode_pelunasan === 'cash' ? 'Tunai' : 'Transfer'; ?></div></td><td class="lv-num"><?= $rupiah($nota->jumlah_pelunasan); ?></td></tr>
+                    <tr><td>Sisa Tagihan</td><td class="lv-num"><?= $rupiah($nota->sisa_tagihan); ?></td></tr>
+                </tbody>
+            </table>
         </div>
+        <div class="lv-nota-total"><span>Total Pembayaran</span><strong><?= $rupiah($nota->total_terbayar); ?></strong></div>
+        <?php if ($delivery): ?><p class="lv-nota-note">Biaya ekspedisi dibayarkan langsung kepada pihak ekspedisi dan tidak termasuk total penjualan.</p><?php endif; ?>
+        <p class="lv-nota-note">Terima kasih telah berbelanja di Lavéra. Nota ini merupakan dokumen akhir pesanan yang telah selesai dan lunas.</p>
+    </article>
+    <div class="lv-nota-actions">
+        <button type="button" class="lv-nota-download" onclick="window.print()">Download PDF</button>
+        <a class="lv-nota-confirm" href="<?= html_escape($kembali); ?>">Kembali ke Pesanan</a>
     </div>
-
-    <div class="nota-section">
-        <h3>Rincian Pembayaran</h3>
-
-        <table>
-            <thead>
-                <tr>
-                    <th>Jenis</th>
-                    <th>Kode</th>
-                    <th>Metode</th>
-                    <th>Status</th>
-                    <th>Jumlah</th>
-                </tr>
-            </thead>
-
-            <tbody>
-                <tr>
-                    <td>Uang Muka</td>
-                    <td><?= $nota->kode_dp ?? '-'; ?></td>
-                    <td><?= ucfirst($nota->metode_dp ?? '-'); ?></td>
-                    <td><?= ucwords(str_replace('_',' ', $nota->status_dp ?? '-')); ?></td>
-                    <td>Rp <?= number_format($nota->jumlah_dp ?? 0,0,',','.'); ?></td>
-                </tr>
-
-                <tr>
-                    <td>Pelunasan</td>
-                    <td><?= $nota->kode_pelunasan ?? '-'; ?></td>
-                    <td><?= ucfirst($nota->metode_pelunasan ?? '-'); ?></td>
-                    <td><?= ucwords(str_replace('_',' ', $nota->status_pelunasan ?? '-')); ?></td>
-                    <td>Rp <?= number_format($nota->jumlah_pelunasan ?? 0,0,',','.'); ?></td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-
-    <div class="nota-total">
-        <span>Total Estimasi Custom</span>
-        <h2>Rp <?= number_format($nota->estimasi_harga,0,',','.'); ?></h2>
-    </div>
-
-    <div class="print-area">
-        <button onclick="window.print()">Download / Cetak Nota</button>
-    </div>
-
-</div>
-
+</section>
+<?php if (!empty($auto_print)): ?>
+<script>window.addEventListener('load', function () { window.print(); });</script>
+<?php endif; ?>
 </body>
 </html>

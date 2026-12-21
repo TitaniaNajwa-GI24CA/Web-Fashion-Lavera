@@ -8,6 +8,10 @@ $s = $r->status_pesanan;
 $dp = $r->status_dp ?? '';
 $pl = $r->status_pembayaran_pelunasan ?? '';
 $lunas = $r->status_pelunasan === 'lunas' && (float) $r->sisa_tagihan <= 0;
+$can_nota = $s === 'selesai' && $lunas && $dp === 'berhasil' && $pl === 'berhasil'
+    && !empty($r->id_pesanan) && !empty($r->tanggal_selesai)
+    && !empty($r->id_pembayaran_pelunasan)
+    && round((float) $r->total_terbayar, 2) === round((float) $r->total_bayar, 2);
 $labels = ['pending'=>'Menunggu diproses','diproses'=>'Diproses','diproduksi'=>'Dalam produksi','siap_diambil'=>'Siap diambil','dikirim'=>'Dikirim','selesai'=>'Selesai','dibatalkan'=>'Dibatalkan'];
 $payLabels = ['belum_bayar'=>'Belum dibayar','menunggu_verifikasi'=>'Menunggu verifikasi','berhasil'=>'Berhasil','ditolak'=>'Ditolak'];
 $metode = $r->metode_pengambilan ?? '';
@@ -987,6 +991,9 @@ $stage = $stages[$s] ?? -1;
                     <?php endif; ?>
                     <?php if (!empty($r->id_pembayaran_pelunasan) && $pl === 'berhasil' && $lunas): ?>
                         <a class="lv-btn lv-primary" href="<?= $e(site_url('pesanan/kwitansi_pelunasan/' . (int) $r->id_pembayaran_pelunasan)) ?>">Lihat Kwitansi Pelunasan</a>
+                    <?php endif; ?>
+                    <?php if ($can_nota): ?>
+                        <a class="lv-btn lv-primary" href="<?= $e(site_url('pesanan/nota_custom/' . (int) $r->id_pesanan)) ?>">Lihat Nota Penjualan</a>
                     <?php endif; ?>
                 </div>
                 <div class="custom-note">

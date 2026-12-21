@@ -252,4 +252,31 @@ class Pesanan_custom_model extends CI_Model {
             $this->db->db_debug = $debug;
         }
     }
+
+    // Gunakan sumber data nota yang sama dengan Customer agar nominal dan
+    // seluruh validasi dokumen tidak berbeda antara kedua role.
+    public function get_nota_custom($id_pesanan)
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'admin' ||
+            (int) $this->session->userdata('id_user') <= 0 ||
+            !ctype_digit((string) $id_pesanan) || (int) $id_pesanan <= 0) {
+            return NULL;
+        }
+
+        $pemilik = $this->db->select('c.id_user')
+            ->from('tbl_pesanan p')
+            ->join('tbl_customer c', 'c.id_customer = p.id_customer')
+            ->where('p.id_pesanan', (int) $id_pesanan)
+            ->where('p.tipe_pesanan', 'custom')
+            ->where('p.status_pesanan', 'selesai')
+            ->where('p.status_pelunasan', 'lunas')
+            ->get()->row();
+        if (!$pemilik || (int) $pemilik->id_user <= 0) return NULL;
+
+        $this->load->model('pesanan_model', 'nota_custom_sumber');
+        return $this->nota_custom_sumber->get_nota_custom(
+            (int) $id_pesanan, (int) $pemilik->id_user
+        );
+    }
 }

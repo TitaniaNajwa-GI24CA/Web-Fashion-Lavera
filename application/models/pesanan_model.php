@@ -380,42 +380,54 @@ class pesanan_model extends CI_Model {
 
     public function get_nota_custom($id_pesanan, $id_user)
     {
-        return $this->db
-            ->select('
-                tbl_pesanan.*,
-                tbl_request_custom.detail_custom,
-                tbl_request_custom.estimasi_harga,
-                tbl_request_custom.diskon_custom,
-                tbl_request_custom.uang_muka,
-                tbl_custom.kategori_custom,
-                tbl_users.nama_user,
-                tbl_users.no_telepon,
-                tbl_customer.alamat,
+        if ((int) $id_pesanan <= 0 || (int) $id_user <= 0) return NULL;
+        $nota = $this->get_invoice_pelunasan($id_pesanan, $id_user);
+        if (!$nota || $nota->status_pesanan !== 'selesai' ||
+            $nota->status_pelunasan !== 'lunas' || empty($nota->tanggal_selesai) ||
+            !$nota->nominal_sesuai || $nota->status_pembayaran !== 'berhasil' ||
+            (float) $nota->sisa_tagihan !== 0.0) return NULL;
 
-                dp.kode_pembayaran AS kode_dp,
-                dp.metode_pembayaran AS metode_dp,
-                dp.status_pembayaran AS status_dp,
-                dp.jumlah_bayar AS jumlah_dp,
-                dp.tanggal_pembayaran AS tanggal_dp,
+        // Periksa semua tagihan terkait, termasuk duplikasi yang belum dibayar.
+        $rows = $this->db->group_start()->where('id_pesanan', $nota->id_pesanan)
+            ->or_where('id_request', $nota->id_request)->group_end()
+            ->where_in('jenis_pembayaran', array('uang_muka_custom', 'pelunasan_custom'))
+            ->get('tbl_pembayaran')->result();
+        $dp = array(); $pl = array();
+        foreach ($rows as $b) {
+            if ((int) $b->id_pesanan !== (int) $nota->id_pesanan ||
+                (int) $b->id_request !== (int) $nota->id_request ||
+                $b->status_pembayaran !== 'berhasil' || (float) $b->jumlah_bayar <= 0 ||
+                empty($b->tanggal_invoice) || empty($b->tanggal_pembayaran) ||
+                empty($b->tanggal_verifikasi) ||
+                !in_array($b->metode_pembayaran, array('cash', 'transfer'), TRUE)) return NULL;
+            if ($b->jenis_pembayaran === 'uang_muka_custom') $dp[] = $b;
+            else $pl[] = $b;
+        }
+        if (count($dp) !== 1 || count($pl) !== 1) return NULL;
+        $dp = $dp[0]; $pl = $pl[0];
+        if (round((float) $dp->jumlah_bayar + (float) $pl->jumlah_bayar, 2) !==
+            round((float) $nota->total_bayar, 2) ||
+            round((float) $nota->estimasi_harga - (float) $nota->potongan, 2) !==
+            round((float) $nota->total_bayar, 2)) return NULL;
 
-                pelunasan.kode_pembayaran AS kode_pelunasan,
-                pelunasan.metode_pembayaran AS metode_pelunasan,
-                pelunasan.status_pembayaran AS status_pelunasan,
-                pelunasan.jumlah_bayar AS jumlah_pelunasan,
-                pelunasan.tanggal_pembayaran AS tanggal_pelunasan
-            ')
-            ->from('tbl_pesanan')
-            ->join('tbl_request_custom', 'tbl_request_custom.id_request = tbl_pesanan.id_request', 'left')
-            ->join('tbl_custom', 'tbl_custom.id_custom = tbl_request_custom.id_custom', 'left')
-            ->join('tbl_customer', 'tbl_customer.id_customer = tbl_pesanan.id_customer')
-            ->join('tbl_users', 'tbl_users.id_user = tbl_customer.id_user')
-            ->join('tbl_pembayaran dp', "dp.id_pesanan = tbl_pesanan.id_pesanan AND dp.jenis_pembayaran = 'uang_muka_custom'", 'left')
-            ->join('tbl_pembayaran pelunasan', "pelunasan.id_pesanan = tbl_pesanan.id_pesanan AND pelunasan.jenis_pembayaran = 'pelunasan_custom'", 'left')
-            ->where('tbl_pesanan.id_pesanan', $id_pesanan)
-            ->where('tbl_customer.id_user', $id_user)
-            ->where('tbl_pesanan.tipe_pesanan', 'custom')
-            ->get()
-            ->row();
+        $nota->no_nota = sprintf('NOTA-CUS-%06d', $nota->id_pesanan);
+        $nota->tanggal_nota = $nota->tanggal_selesai;
+        $nota->total_pesanan = $nota->total_bayar;
+        $nota->uang_muka = $dp->jumlah_bayar;
+        $nota->jumlah_dp = $dp->jumlah_bayar;
+        $nota->jumlah_pelunasan = $pl->jumlah_bayar;
+        $nota->total_terbayar = $nota->total_bayar;
+        $nota->sisa_tagihan = 0;
+        $nota->kode_dp = $dp->kode_pembayaran;
+        $nota->metode_dp = $dp->metode_pembayaran;
+        $nota->status_dp = $dp->status_pembayaran;
+        $nota->tanggal_dp = $dp->tanggal_pembayaran;
+        $nota->kode_pelunasan = $pl->kode_pembayaran;
+        $nota->metode_pelunasan = $pl->metode_pembayaran;
+        $nota->status_pembayaran_pelunasan = $pl->status_pembayaran;
+        $nota->tanggal_pelunasan = $pl->tanggal_pembayaran;
+        $nota->id_pembayaran_pelunasan = $pl->id_pembayaran;
+        return $nota;
     }
 
     public function get_nota_pakaian_jadi_admin($id_pesanan)

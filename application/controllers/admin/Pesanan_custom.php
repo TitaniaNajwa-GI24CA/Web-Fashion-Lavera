@@ -89,7 +89,7 @@ class Pesanan_custom extends CI_Controller {
         $id = $this->id_pesanan_post();
         $resi = $this->input->post('no_resi', true);
         if (!is_string($resi) || trim($resi) === '' || strlen(trim($resi)) > 100 || preg_match('/[\x00-\x1F\x7F]/', $resi)) {
-            $this->session->set_flashdata('error', 'Nomor resi wajib diisi dan maksimal 100 karakter tanpa karakter kontrol.');
+            $this->session->set_flashdata('error', 'Nomor resi tidak valid.');
             redirect('admin/pesanan-custom');
             return;
         }
@@ -106,35 +106,53 @@ class Pesanan_custom extends CI_Controller {
         $this->jalankan_pemenuhan($this->id_pesanan_post(), 'selesai');
     }
 
-    private function jalankan_pemenuhan($id, $aksi, $resi = null)
+    private function jalankan_pemenuhan($id, $aksi, $resi = NULL)
     {
-        if (!$this->Pesanan_custom_model->get_detail($id)) {
+        if (!$this->Pesanan_custom_model->get_detail($id)) show_404();
+        if ($aksi === 'kirim') {
+            $hasil = $this->Pesanan_custom_model->kirim_pesanan($id, $resi);
+        } elseif ($aksi === 'pickup') {
+            $hasil = $this->Pesanan_custom_model->siap_diambil($id);
+        } else {
+            $hasil = $this->Pesanan_custom_model->konfirmasi_pengambilan($id);
+        }
+        $this->session->set_flashdata($hasil ? 'success' : 'error', $hasil ? 'Status pesanan berhasil diperbarui.' : 'Pemenuhan gagal. Periksa status dan pembayaran pesanan.');
+        redirect('admin/pesanan-custom');
+    }
+
+    public function lihat_nota($id_pesanan = NULL)
+    {
+        $this->tampilkan_nota_custom($id_pesanan, FALSE);
+    }
+
+    public function download_nota($id_pesanan = NULL)
+    {
+        $this->tampilkan_nota_custom($id_pesanan, TRUE);
+    }
+
+    private function tampilkan_nota_custom($id_pesanan, $mode_cetak)
+    {
+        if ($this->session->userdata('login') != TRUE ||
+            $this->session->userdata('role') !== 'admin' ||
+            (int) $this->session->userdata('id_user') <= 0) {
+            show_error('Akses nota tidak diizinkan.', 403);
+            return;
+        }
+        if (!is_scalar($id_pesanan) || !ctype_digit((string) $id_pesanan) || (int) $id_pesanan <= 0) {
             show_404();
             return;
         }
-        switch ($aksi) {
-            case 'kirim':
-                $hasil = $this->Pesanan_custom_model->kirim_pesanan($id, $resi);
-                $pesan = 'Pesanan custom berhasil dikirim. Nomor resi telah disimpan.';
-                break;
-            case 'pickup':
-                $hasil = $this->Pesanan_custom_model->siap_diambil($id);
-                $pesan = 'Pesanan custom siap diambil oleh customer.';
-                break;
-            case 'selesai':
-                $hasil = $this->Pesanan_custom_model->konfirmasi_pengambilan($id);
-                $pesan = 'Pengambilan berhasil dikonfirmasi. Pesanan custom selesai.';
-                break;
-            default:
-                show_error('Aksi tidak valid.', 400);
-                return;
+        $nota = $this->Pesanan_custom_model->get_nota_custom((int) $id_pesanan);
+        if (!$nota || $nota->status_pesanan !== 'selesai' || $nota->status_pelunasan !== 'lunas' || empty($nota->tanggal_selesai)) {
+            show_404();
+            return;
         }
-        if ($hasil) {
-            $this->session->set_flashdata('success', $pesan);
-        } else {
-            $this->session->set_flashdata('error', 'Proses gagal. Periksa status pesanan, pelunasan, metode pengambilan, dan data pengiriman.');
-        }
-        redirect('admin/pesanan-custom');
+        $this->output->set_header('Cache-Control: private, no-store');
+        $this->load->view('admin/pesanan/nota_custom', array(
+            'nota' => $nota,
+            'role' => 'admin',
+            'auto_print' => (bool) $mode_cetak
+        ));
     }
 
     public function detail($id_pesanan)

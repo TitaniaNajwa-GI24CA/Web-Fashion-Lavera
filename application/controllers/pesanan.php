@@ -724,30 +724,48 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/nota_pakaian_jadi', $data);
     }
 
-    // NOTA CUSTOM
-    public function nota_custom($id_pesanan)
+    // NOTA PENJUALAN CUSTOM (CUSTOMER)
+    public function nota_custom($id_pesanan = NULL)
     {
-        if($this->session->userdata('login') != TRUE){
+        $this->tampilkan_nota_custom($id_pesanan, FALSE);
+    }
+
+    public function download_nota_custom($id_pesanan = NULL)
+    {
+        $this->tampilkan_nota_custom($id_pesanan, TRUE);
+    }
+
+    private function tampilkan_nota_custom($id_pesanan, $mode_cetak)
+    {
+        if ($this->session->userdata('login') != TRUE) {
             redirect('login_customer');
+            return;
         }
-
-        $role = $this->session->userdata('role');
-        $id_user = $this->session->userdata('id_user');
-
-        if($role == 'customer'){
-            $data['nota'] =
-                $this->pesanan_model->get_nota_custom($id_pesanan, $id_user);
-        }else{
-            $data['nota'] =
-                $this->pesanan_model->get_nota_custom_admin($id_pesanan);
+        if ($this->session->userdata('role') !== 'customer') {
+            show_error('Anda tidak memiliki hak akses nota penjualan customer.', 403);
+            return;
         }
-
-        if(!$data['nota']){
+        $id_user = (int) $this->session->userdata('id_user');
+        if ($id_user <= 0 || !is_scalar($id_pesanan) ||
+            !ctype_digit((string) $id_pesanan) || (int) $id_pesanan <= 0) {
             show_404();
+            return;
         }
-
+        $nota = $this->pesanan_model->get_nota_custom((int) $id_pesanan, $id_user);
+        if (!$nota || $nota->status_pesanan !== 'selesai' ||
+            $nota->status_pelunasan !== 'lunas' || empty($nota->tanggal_selesai)) {
+            show_404();
+            return;
+        }
+        $data = array(
+            'nota' => $nota,
+            'role' => 'customer',
+            'auto_print' => (bool) $mode_cetak
+        );
+        $this->output->set_header('Cache-Control: private, no-store');
         $this->load->view('customer/nota_custom', $data);
     }
+
     // INVOICE PELUNASAN CUSTOM (CUSTOMER)
     public function invoice_pelunasan($id_pesanan = NULL)
     {

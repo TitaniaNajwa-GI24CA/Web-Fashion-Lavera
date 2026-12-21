@@ -73,6 +73,9 @@
                             $kirim = $siap_pemenuhan && $p->status_pesanan === 'diproses' && $p->metode_pengambilan === 'delivery' && trim((string) $p->alamat_pengiriman) !== '' && trim((string) $p->ekspedisi) !== '';
                             $pickup = $siap_pemenuhan && $p->status_pesanan === 'diproses' && $p->metode_pengambilan === 'pickup';
                             $ambil = $siap_pemenuhan && $p->status_pesanan === 'siap_diambil' && $p->metode_pengambilan === 'pickup';
+                            $can_nota = $p->status_pesanan === 'selesai' && $lunas && $dp_ok && $ada_tagihan &&
+                                $p->status_pembayaran_pelunasan === 'berhasil' && !empty($p->tanggal_selesai) &&
+                                round((float) $p->total_terbayar, 2) === round((float) $p->total_bayar, 2);
                             $label = ucwords(str_replace('_', ' ', $p->status_pesanan));
                             if ($p->status_pesanan === 'diproses' && $ada_tagihan) {
                                 $label = $lunas ? 'Lunas - Menunggu Pengambilan/Pengiriman' :
@@ -149,6 +152,12 @@
                                     <a href="<?= base_url('admin/detail-pesanan-custom/'.$p->id_pesanan); ?>" class="view-btn">
                                         <i class="fa-solid fa-eye"></i>
                                     </a>
+
+                                    <?php if ($can_nota): ?>
+                                        <a href="<?= html_escape(site_url('admin/pesanan_custom/lihat_nota/'.(int) $p->id_pesanan)); ?>" class="view-btn" target="_blank" rel="noopener" title="Lihat Nota Penjualan" aria-label="Lihat Nota Penjualan">
+                                            <i class="fa-solid fa-file-invoice"></i>
+                                        </a>
+                                    <?php endif; ?>
 
                                     <?php if ($mulai || $selesaikan): ?>
                                         <form method="post" action="<?= site_url('admin/pesanan_custom/'.($mulai ? 'mulai_produksi' : 'selesaikan_produksi')); ?>" onsubmit="return confirm(this.dataset.confirm);" data-confirm="<?= $mulai ? 'Mulai produksi pesanan ini?' : 'Selesaikan produksi dan terbitkan tagihan pelunasan?' ?>">

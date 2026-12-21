@@ -97,7 +97,7 @@ class Notifikasi extends CI_Controller
         }
 
         if ($id_pesanan > 0) {
-            // Pemenuhan custom: nota baru diintegrasikan pada tahap berikutnya.
+            // Pemenuhan custom: nota hanya tersedia untuk pesanan selesai dan lunas.
             if ($notif->tipe_pesanan === 'custom' && in_array($jenis,
                 ['pesanan_dikirim', 'pesanan_siap_diambil', 'pesanan_selesai'], TRUE)) {
                 $this->load->model('pesanan_model');
@@ -106,6 +106,17 @@ class Notifikasi extends CI_Controller
                 );
                 if ($pesanan && ($id_request === 0 ||
                     (int) $pesanan->id_request === $id_request)) {
+                    if ($jenis === 'pesanan_selesai') {
+                        $nota = $this->pesanan_model->get_nota_custom(
+                            $id_pesanan, (int) $this->session->userdata('id_user')
+                        );
+                        if ($nota && (int) $nota->id_pesanan === $id_pesanan &&
+                            ($id_request === 0 || (int) $nota->id_request === $id_request)) {
+                            redirect('pesanan/nota_custom/'.$id_pesanan);
+                            return;
+                        }
+                    }
+                    // Nota belum valid atau notifikasi pengiriman: buka detail pesanan.
                     redirect('pesanan/detail/'.$id_pesanan);
                     return;
                 }

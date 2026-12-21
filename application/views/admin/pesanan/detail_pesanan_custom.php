@@ -1,23 +1,23 @@
 <?php
-$dp_berhasil = $pesanan->status_pembayaran === 'berhasil';
-$ada_tagihan = !empty($pesanan->id_pembayaran_pelunasan);
-$lunas = $pesanan->status_pelunasan === 'lunas';
-$mulai = $dp_berhasil && $pesanan->status_pesanan === 'pending' && !$ada_tagihan && !$lunas;
-$selesai = $dp_berhasil && $pesanan->status_pesanan === 'diproses' && !$ada_tagihan && !$lunas;
-                            $siap_pemenuhan = $dp_berhasil && $ada_tagihan && $lunas &&
-                                $pesanan->status_pembayaran_pelunasan === 'berhasil' &&
-                                round((float) $pesanan->total_terbayar, 2) === round((float) $pesanan->total_bayar, 2) && empty($pesanan->tanggal_selesai);
-                            $kirim = $siap_pemenuhan && $pesanan->status_pesanan === 'diproses' && $pesanan->metode_pengambilan === 'delivery' && trim((string) $pesanan->alamat_pengiriman) !== '' && trim((string) $pesanan->ekspedisi) !== '';
-                            $pickup = $siap_pemenuhan && $pesanan->status_pesanan === 'diproses' && $pesanan->metode_pengambilan === 'pickup';
-                            $ambil = $siap_pemenuhan && $pesanan->status_pesanan === 'siap_diambil' && $pesanan->metode_pengambilan === 'pickup';
+    $dp_berhasil = $pesanan->status_pembayaran === 'berhasil';
+    $ada_tagihan = !empty($pesanan->id_pembayaran_pelunasan);
+    $lunas = $pesanan->status_pelunasan === 'lunas';
+    $mulai = $dp_berhasil && $pesanan->status_pesanan === 'pending' && !$ada_tagihan && !$lunas;
+    $selesai = $dp_berhasil && $pesanan->status_pesanan === 'diproses' && !$ada_tagihan && !$lunas;
+                                $siap_pemenuhan = $dp_berhasil && $ada_tagihan && $lunas &&
+                                    $pesanan->status_pembayaran_pelunasan === 'berhasil' &&
+                                    round((float) $pesanan->total_terbayar, 2) === round((float) $pesanan->total_bayar, 2) && empty($pesanan->tanggal_selesai);
+                                $kirim = $siap_pemenuhan && $pesanan->status_pesanan === 'diproses' && $pesanan->metode_pengambilan === 'delivery' && trim((string) $pesanan->alamat_pengiriman) !== '' && trim((string) $pesanan->ekspedisi) !== '';
+                                $pickup = $siap_pemenuhan && $pesanan->status_pesanan === 'diproses' && $pesanan->metode_pengambilan === 'pickup';
+                                $ambil = $siap_pemenuhan && $pesanan->status_pesanan === 'siap_diambil' && $pesanan->metode_pengambilan === 'pickup';
 
-$status_tampil = $pesanan->status_pesanan;
-if ($status_tampil === 'diproses' && $ada_tagihan && $lunas) {
-    $status_tampil = 'Lunas - Menunggu Pengambilan/Pengiriman';
-} elseif ($status_tampil === 'diproses' && $ada_tagihan && !$lunas) {
-    $status_tampil = $pesanan->status_pembayaran_pelunasan === 'menunggu_verifikasi' ? 'Menunggu Verifikasi Kasir' : 'Menunggu Pelunasan';
-}
-$rupiah = function($nilai) { return 'Rp '.number_format((float)$nilai, 0, ',', '.'); };
+    $status_tampil = $pesanan->status_pesanan;
+    if ($status_tampil === 'diproses' && $ada_tagihan && $lunas) {
+        $status_tampil = 'Lunas - Menunggu Pengambilan/Pengiriman';
+    } elseif ($status_tampil === 'diproses' && $ada_tagihan && !$lunas) {
+        $status_tampil = $pesanan->status_pembayaran_pelunasan === 'menunggu_verifikasi' ? 'Menunggu Verifikasi Kasir' : 'Menunggu Pelunasan';
+    }
+    $rupiah = function($nilai) { return 'Rp '.number_format((float)$nilai, 0, ',', '.'); };
 ?>
 <div class="admin-detail-wrapper">
 
@@ -242,8 +242,12 @@ $rupiah = function($nilai) { return 'Rp '.number_format((float)$nilai, 0, ',', '
         <?php if ($pesanan->status_pesanan === 'dikirim'): ?>
             <span>Menunggu konfirmasi penerimaan Customer.</span>
         <?php endif; ?>
-        <?php if ($lunas && $pesanan->status_pesanan === 'selesai'): ?>
-            <a href="<?= site_url('pesanan/nota-custom/'.(int)$pesanan->id_pesanan); ?>" target="_blank" rel="noopener noreferrer" class="print-detail-btn"><i class="fa-solid fa-print"></i> Cetak Nota</a>
+        <?php if ($lunas && $dp_berhasil && $ada_tagihan
+            && $pesanan->status_pesanan === 'selesai'
+            && $pesanan->status_pembayaran_pelunasan === 'berhasil'
+            && !empty($pesanan->tanggal_selesai)
+            && round((float) $pesanan->total_terbayar, 2) === round((float) $pesanan->total_bayar, 2)): ?>
+            <a href="<?= site_url('admin/pesanan_custom/lihat_nota/'.(int)$pesanan->id_pesanan); ?>" target="_blank" rel="noopener noreferrer" class="print-detail-btn"><i class="fa-solid fa-print"></i> Lihat Nota Penjualan</a>
         <?php endif; ?>
     </div>
 
