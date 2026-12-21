@@ -94,7 +94,7 @@ class pesanan_pakaian_jadi_model extends CI_Model {
         $transisi = [
             'pending' => ['diproses', 'dibatalkan'],
             'diproses' => [$pickup ? 'siap_diambil' : 'dikirim'],
-            'siap_diambil' => $pickup ? ['selesai'] : [],
+            'siap_diambil' => $pickup ? ['dikirim'] : [],
             // Delivery hanya diselesaikan melalui konfirmasi customer.
             'dikirim' => []
         ];
@@ -111,13 +111,10 @@ class pesanan_pakaian_jadi_model extends CI_Model {
             return false;
         }
         $update = ['status_pesanan' => $next];
-        if ($next === 'selesai') {
-            if (!$pickup || $row->status_pesanan !== 'siap_diambil') {
-                return false;
-            }
-            $this->db->set('tanggal_selesai', 'CURRENT_TIMESTAMP', false);
+        if ($next === 'dikirim' && $pickup && ($row->status_pesanan !== 'siap_diambil' || !empty($row->tanggal_selesai))) {
+            return false;
         }
-        if ($next === 'dikirim' && isset($data['no_resi'])) {
+        if ($next === 'dikirim' && !$pickup && isset($data['no_resi'])) {
             $update['no_resi'] = trim($data['no_resi']);
         }
         $ok = $this->db->where('id_pesanan', (int) $id_pesanan)

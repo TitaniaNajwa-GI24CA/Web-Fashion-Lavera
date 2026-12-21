@@ -4,6 +4,18 @@ $r = $request;
 $approved = in_array($r->status_request, ['Disetujui', 'Menunggu Uang Muka', 'Uang Muka Terverifikasi'], TRUE);
 $ordered = !empty($r->id_pesanan) && $r->status_dp === 'berhasil';
 $has_invoice = !empty($r->id_pembayaran_dp);
+$lvTanggalValidasi = NULL;
+$lvTanggalSelesai = NULL;
+if (($approved || $ordered) && !empty($r->tanggal_validasi)) {
+    $rawDate = substr((string) $r->tanggal_validasi, 0, 10);
+    $dateValidasi = DateTimeImmutable::createFromFormat('!Y-m-d', $rawDate);
+    if ($dateValidasi && $dateValidasi->format('Y-m-d') === $rawDate) {
+        $lvTanggalValidasi = $dateValidasi->format('d M Y');
+        if ((int) $r->estimasi_waktu > 0) {
+            $lvTanggalSelesai = $dateValidasi->modify('+' . (int) $r->estimasi_waktu . ' days')->format('d M Y');
+        }
+    }
+}
 $rupiah = function ($value) {
     return $value === NULL ? 'Belum ditentukan' : 'Rp ' . number_format((float) $value, ((float) $value == floor((float) $value) ? 0 : 2), ',', '.');
 };
@@ -29,6 +41,9 @@ $dp_labels = [
 .lv-request-detail .rd-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 24px; }
 .lv-request-detail .rd-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
 .lv-request-detail .rd-left { display: flex; flex-direction: column; gap: 20px; }
+/* Ratakan batas bawah kartu Referensi Desain dengan kartu Status & Penawaran. */
+.lv-request-detail .rd-left > .rd-card:last-child { flex: 1 0 auto; }
+
 .lv-request-detail .rd-card { background: #fffdfc; border: 1px solid #eedde1; border-radius: 20px; padding: 24px; box-shadow: 0 5px 20px #805a5010; min-width: 0; }
 .lv-request-detail .rd-designs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .lv-request-detail .rd-photo { display: block; width: 100%; aspect-ratio: 1 / 1; background: #f8edf0; border-radius: 12px; overflow: hidden; }
@@ -48,6 +63,7 @@ $dp_labels = [
 .lv-request-detail .rd-disabled { opacity: .55; cursor: not-allowed; }
 @media (max-width: 800px) {
     .lv-request-detail .rd-grid { grid-template-columns: 1fr; }
+    .lv-request-detail .rd-left > .rd-card:last-child { flex: 0 0 auto; }
 }
 @media (max-width: 480px) {
     .lv-request-detail .rd-card { padding: 16px; }
@@ -99,7 +115,12 @@ $dp_labels = [
                 <span class="rd-status <?= $ordered || $approved ? 'rd-approved' : ($r->status_request === 'Ditolak' ? 'rd-rejected' : '') ?>"><?= html_escape($ordered ? 'Menjadi Pesanan' : $r->status_request) ?></span>
                 <?php if ($approved || $ordered): ?>
                     <div class="rd-line"><span>Estimasi pengerjaan</span><strong><?= $r->estimasi_waktu === NULL ? 'Belum ditentukan' : (int) $r->estimasi_waktu . ' hari' ?></strong></div>
-                    <p class="rd-muted">Estimasi produksi dihitung sejak DP berhasil diverifikasi.</p>
+                    <div class="rd-line"><span>Tanggal validasi</span><strong><?= html_escape($lvTanggalValidasi ?: 'Belum tersedia') ?></strong></div>
+                    <div class="rd-total">
+                        <span>Estimasi tanggal selesai</span>
+                        <h2 style="margin:8px 0 0;color:#9b4f6b"><?= html_escape($lvTanggalSelesai ?: 'Belum tersedia') ?></h2>
+                        <p class="rd-muted" style="margin:8px 0 0">Dihitung sejak request disetujui admin.</p>
+                    </div>
                     <div class="rd-line"><span>Estimasi harga</span><strong><?= $rupiah($r->estimasi_harga) ?></strong></div>
                     <div class="rd-line"><span>Diskon</span><strong><?= html_escape($r->diskon_custom) ?>%</strong></div>
                     <div class="rd-line"><span>Nominal diskon</span><strong><?= $rupiah($r->estimasi_harga === NULL || $r->total_setelah_diskon === NULL ? NULL : (float) $r->estimasi_harga - (float) $r->total_setelah_diskon) ?></strong></div>

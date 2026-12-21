@@ -174,8 +174,9 @@ class pesanan_model extends CI_Model {
                 WHERE p.id_pesanan = ?
                   AND c.id_user = ?
                   AND p.tipe_pesanan = 'pakaian_jadi'
-                  AND p.metode_pengambilan = 'delivery'
-                  AND p.status_pesanan = 'dikirim'
+                  AND ((p.metode_pengambilan = 'delivery' AND p.status_pesanan = 'dikirim')
+                       OR (p.metode_pengambilan = 'pickup' AND p.status_pesanan = 'dikirim'))
+                  AND p.tanggal_selesai IS NULL
                   AND p.status_pelunasan = 'lunas'
                   AND EXISTS (
                       SELECT 1 FROM tbl_pembayaran b
@@ -765,9 +766,12 @@ class pesanan_model extends CI_Model {
                 WHERE p.id_pesanan = ? AND c.id_user = ? AND p.tipe_pesanan = 'custom' FOR UPDATE",
                 array((int) $id_pesanan, (int) $id_user));
             $p = $q ? $q->row() : NULL;
-            if (!$p || !$p->id_request || $p->metode_pengambilan !== 'delivery' ||
-                $p->status_pesanan !== 'dikirim' || $p->status_pelunasan !== 'lunas' ||
-                !empty($p->tanggal_selesai) || trim((string) $p->no_resi) === '') {
+            $siap_diterima = $p && (
+                ($p->metode_pengambilan === 'delivery' && $p->status_pesanan === 'dikirim' && trim((string)$p->no_resi) !== '') ||
+                ($p->metode_pengambilan === 'pickup' && $p->status_pesanan === 'dikirim')
+            );
+            if (!$siap_diterima || !$p->id_request || $p->status_pelunasan !== 'lunas' ||
+                !empty($p->tanggal_selesai)) {
                 throw new RuntimeException('Pesanan tidak dapat dikonfirmasi.');
             }
             $q = $this->db->query('SELECT * FROM tbl_pembayaran WHERE id_pesanan = ? OR id_request = ? FOR UPDATE',
@@ -793,8 +797,8 @@ class pesanan_model extends CI_Model {
                 ->where('u.status_akun', 'aktif')->get();
             if (!$q || !$q->num_rows()) throw new RuntimeException('Admin aktif tidak tersedia.');
             $admins = $q->result();
-            $ok = $this->db->where('id_pesanan', $p->id_pesanan)->where('status_pesanan', 'dikirim')
-                ->where('status_pelunasan', 'lunas')->where('metode_pengambilan', 'delivery')
+            $ok = $this->db->where('id_pesanan', $p->id_pesanan)->where('status_pesanan', $p->status_pesanan)
+                ->where('status_pelunasan', 'lunas')->where('metode_pengambilan', $p->metode_pengambilan)
                 ->where('tanggal_selesai IS NULL', NULL, FALSE)->update('tbl_pesanan', array(
                     'status_pesanan' => 'selesai', 'tanggal_selesai' => date('Y-m-d H:i:s')));
             if (!$ok || $this->db->affected_rows() !== 1) throw new RuntimeException('Pesanan gagal diperbarui.');
@@ -807,6 +811,13 @@ class pesanan_model extends CI_Model {
                     'pesan_notifikasi' => 'Customer telah mengonfirmasi penerimaan pesanan '.$p->kode_pesanan.'.',
                     'status_baca' => 'belum_dibaca'))) throw new RuntimeException('Notifikasi gagal disimpan.');
             }
+            if ($p->metode_pengambilan === 'pickup' && !$this->insert_notifikasi(array(
+                'id_user' => (int)$id_user, 'id_pesanan' => $p->id_pesanan,
+                'id_request' => $p->id_request, 'id_pembayaran' => NULL,
+                'target_role' => 'customer', 'jenis_notifikasi' => 'pesanan_selesai',
+                'judul_notifikasi' => 'Pesanan Custom Selesai',
+                'pesan_notifikasi' => 'Pesanan '.$p->kode_pesanan.' telah selesai. Nota penjualan tersedia.',
+                'status_baca' => 'belum_dibaca'))) throw new RuntimeException('Notifikasi gagal disimpan.');
             if (!$this->db->trans_status() || !$this->db->trans_commit()) throw new RuntimeException('Transaksi gagal.');
             $started = FALSE;
             return TRUE;

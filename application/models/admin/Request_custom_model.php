@@ -30,6 +30,20 @@ class Request_custom_model extends CI_Model
                 FROM tbl_request_custom rc
                 WHERE rc.id_customer = tbl_request_custom.id_customer
             ) AS total_request_customer', FALSE)
+            ->select("(
+                SELECT MIN(p.tanggal_invoice)
+                FROM tbl_pembayaran p
+                WHERE p.id_request = tbl_request_custom.id_request
+                  AND p.jenis_pembayaran = 'uang_muka_custom'
+            ) AS tanggal_validasi", FALSE)
+            ->select("(
+                SELECT p2.status_pembayaran
+                FROM tbl_pembayaran p2
+                WHERE p2.id_request = tbl_request_custom.id_request
+                  AND p2.jenis_pembayaran = 'uang_muka_custom'
+                ORDER BY p2.id_pembayaran DESC
+                LIMIT 1
+            ) AS status_dp", FALSE)
             ->order_by('tbl_request_custom.id_request', 'DESC')
             ->get()
             ->result();

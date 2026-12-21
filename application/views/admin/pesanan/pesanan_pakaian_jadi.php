@@ -1,3 +1,7 @@
+<?php
+$lvActionLabels = array('diproses' => 'Proses Pesanan', 'dikirim' => 'Kirim Pesanan', 'siap_diambil' => 'Siap Diambil');
+$lvActionIcons = array('diproses' => 'fa-play', 'dikirim' => 'fa-truck', 'siap_diambil' => 'fa-box');
+?>
 <?php foreach (['success', 'error'] as $flash): ?>
     <?php if ($message = $this->session->flashdata($flash)): ?>
         <div role="alert" class="alert alert-<?= $flash === 'success' ? 'success' : 'danger'; ?>">
@@ -37,7 +41,7 @@
             <option value="diproses">Diproses</option>
             <option value="diproduksi">Diproduksi</option>
             <option value="siap_diambil">Siap Diambil</option>
-            <option value="dikirim">Dikirim</option>
+            <option value="dikirim">Dikirim / Sudah Diserahkan</option>
             <option value="selesai">Selesai</option>
             <option value="dibatalkan">Dibatalkan</option>
         </select>
@@ -69,7 +73,7 @@
                         if ($p->status_pelunasan === 'lunas' && $p->status_pembayaran === 'berhasil') {
                             if ($p->status_pesanan === 'pending') $next = 'diproses';
                             elseif ($p->status_pesanan === 'diproses') $next = $p->metode_pengambilan === 'pickup' ? 'siap_diambil' : 'dikirim';
-                            elseif ($p->status_pesanan === 'siap_diambil' && $p->metode_pengambilan === 'pickup') $next = 'selesai';
+                            elseif ($p->status_pesanan === 'siap_diambil' && $p->metode_pengambilan === 'pickup') $next = 'dikirim';
                         }
                         ?>
                         <tr class="pesanan-row" data-status="<?= strtolower($p->status_pesanan); ?>" data-bulan="<?= date('n', strtotime($p->tanggal_pesanan)); ?>">
@@ -129,30 +133,37 @@
                             <td><span class="payment-status <?= $p->status_pelunasan === 'lunas' ? 'berhasil' : 'belum_bayar'; ?>"><?= $p->status_pelunasan === 'lunas' ? 'Lunas' : 'Belum Lunas'; ?></span></td>
                             <td>
                                 <span class="order-status <?= strtolower($p->status_pesanan); ?>">
-                                    <?= ucwords(str_replace('_',' ', $p->status_pesanan)); ?>
+                                    <?= $p->metode_pengambilan === 'pickup' && $p->status_pesanan === 'dikirim' ? 'Sudah Diserahkan' : html_escape(ucwords(str_replace('_',' ', $p->status_pesanan))); ?>
                                 </span>
-                                <?php if ($p->status_pesanan === 'dikirim' && $p->metode_pengambilan === 'delivery'): ?>
+                                <?php if ($p->status_pesanan === 'dikirim'): ?>
                                     <small class="rtw-await-receipt"><i class="fa-solid fa-clock" aria-hidden="true"></i> Menunggu Konfirmasi Penerimaan Customer</small>
                                 <?php endif; ?>
                             </td>
 
                             <td>
-                                <div class="produk-action">
-                                    <a href="<?= base_url('admin/detail-pesanan/'.$p->id_pesanan); ?>" class="view-btn">
-                                        <i class="fa-solid fa-eye"></i>
+                                <div class="produk-action lv-custom-actions">
+                                    <a href="<?= base_url('admin/detail-pesanan/'.$p->id_pesanan); ?>" class="lv-custom-btn lv-custom-secondary">
+                                        <i class="fa-solid fa-eye" aria-hidden="true"></i> Detail
                                     </a>
 
+                                    <?php if ($p->status_pesanan === 'selesai' && $p->status_pelunasan === 'lunas' && $p->status_pembayaran === 'berhasil'): ?>
+                                        <a href="<?= html_escape(site_url('pesanan/nota-pakaian-jadi/' . (int) $p->id_pesanan)); ?>" class="lv-custom-btn lv-custom-secondary" target="_blank" rel="noopener noreferrer">
+                                            <i class="fa-solid fa-file-invoice" aria-hidden="true"></i> Nota
+                                        </a>
+                                    <?php endif; ?>
+
                                     <?php if ($next !== ''): ?>
-                                    <a href="#"
-                                        class="edit-btn open-rtw-status-modal"
+                                    <button type="button"
+                                        class="lv-custom-btn lv-custom-primary open-rtw-status-modal"
                                         data-id="<?= $p->id_pesanan; ?>"
                                         data-kode="<?= html_escape($p->kode_pesanan); ?>"
                                         data-status="<?= html_escape($p->status_pesanan); ?>"
                                         data-next="<?= html_escape($next); ?>"
                                         data-metode="<?= html_escape($p->metode_pengambilan); ?>"
                                         data-ekspedisi="<?= html_escape($p->ekspedisi ?? '-'); ?>">
-                                            <i class="fa-solid fa-pen"></i>
-                                    </a>
+                                            <i class="fa-solid <?= html_escape($next === 'dikirim' && $p->metode_pengambilan === 'pickup' ? 'fa-check' : $lvActionIcons[$next]); ?>" aria-hidden="true"></i>
+                                            <?= html_escape($next === 'dikirim' && $p->metode_pengambilan === 'pickup' ? 'Konfirmasi Penyerahan' : $lvActionLabels[$next]); ?>
+                                    </button>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -237,7 +248,7 @@
     const resi = document.getElementById('rtwResi');
     const group = document.getElementById('rtwResiGroup');
     let metode = '';
-    const labels = {diproses:'Diproses', siap_diambil:'Siap Diambil', dikirim:'Dikirim', selesai:'Selesai (Barang Sudah Diambil)'};
+    const labels = {diproses:'Diproses', siap_diambil:'Siap Diambil', dikirim:'Dikirim'};
     function syncResi() {
         const show = metode === 'delivery' && status.value === 'dikirim';
         group.style.display = show ? '' : 'none';
@@ -257,7 +268,7 @@
         document.getElementById('rtwEkspedisiGroup').style.display = metode === 'delivery' ? '' : 'none';
         status.innerHTML = '';
         status.add(new Option('Pilih status berikutnya', ''));
-        status.add(new Option(labels[btn.dataset.next], btn.dataset.next));
+        status.add(new Option((btn.dataset.next === 'dikirim' && metode === 'pickup') ? 'Sudah Diserahkan' : labels[btn.dataset.next], btn.dataset.next));
         resi.value = '';
         syncResi();
         modal.classList.add('active');
@@ -267,3 +278,92 @@
     modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('active'); });
 })();
 </script>
+<style>
+.lv-custom-actions, .lv-custom-footer * { box-sizing: border-box; }
+.lv-custom-actions.produk-action {
+    display:flex !important;
+    flex-direction:column;
+    align-items:stretch !important;
+    justify-content:center;
+    gap:7px;
+    min-width:155px;
+    width:100%;
+}
+.lv-custom-actions form, .lv-custom-footer form { margin:0 !important; padding:0; }
+.lv-custom-actions form { width:100%; }
+.lv-custom-actions .lv-custom-btn, .lv-custom-footer .lv-custom-btn {
+    display:inline-flex !important;
+    align-items:center;
+    justify-content:center;
+    font:inherit;
+    font-size:13px;
+    font-weight:600;
+    line-height:1.35;
+    text-align:center;
+    text-decoration:none;
+    white-space:normal;
+    gap:8px;
+    min-height:38px;
+    padding:8px 12px;
+    border-radius:9px;
+    cursor:pointer;
+    box-sizing:border-box;
+}
+.lv-custom-actions .lv-custom-btn { width:100%; }
+.lv-custom-btn i { flex:0 0 auto; }
+.lv-custom-actions .lv-custom-primary, .lv-custom-footer .lv-custom-primary {
+    background:#a65b78;
+    color:#fff;
+    border:1px solid #a65b78;
+}
+.lv-custom-actions .lv-custom-primary:hover, .lv-custom-footer .lv-custom-primary:hover { background:#88455f; border-color:#88455f; }
+.lv-custom-actions .lv-custom-secondary, .lv-custom-footer .lv-custom-secondary {
+    background:#fff;
+    color:#99546e;
+    border:1px solid #e6c7d2;
+}
+.lv-custom-actions .lv-custom-secondary:hover, .lv-custom-footer .lv-custom-secondary:hover { background:#f9edf1; }
+.lv-custom-footer.detail-action-bottom {
+    display:flex !important;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-top:20px;
+}
+.lv-custom-footer .lv-custom-btn { min-height:42px; min-width:150px; padding:10px 20px; }
+.lv-custom-footer .lv-custom-wait {
+    color:#8a6573;
+    font-size:13px;
+    text-align:right;
+}
+
+#rtwStatusModal.active {
+    position:fixed !important;
+    inset:0 !important;
+    display:flex !important;
+    align-items:center !important;
+    justify-content:center !important;
+    padding:14px;
+    box-sizing:border-box;
+    overflow:hidden;
+}
+#rtwStatusModal .produk-modal-box {
+    position:relative;
+    inset:auto;
+    transform:none;
+    margin:0;
+    width:min(540px,100%);
+    max-width:100%;
+    max-height:calc(100vh - 28px);
+    max-height:calc(100dvh - 28px);
+    overflow-y:auto;
+    box-sizing:border-box;
+    scrollbar-width:none;
+}
+#rtwStatusModal .produk-modal-box::-webkit-scrollbar { display:none; width:0; }
+@media(max-width:600px) {
+    .lv-custom-footer.detail-action-bottom { flex-direction:column; align-items:stretch; }
+    .lv-custom-footer form, .lv-custom-footer .lv-custom-btn { width:100%; }
+}
+</style>

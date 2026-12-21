@@ -89,22 +89,49 @@ $kembali = site_url('admin/pesanan_custom/detail/' . (int) $nota->id_pesanan);
     .lv-nota-total strong { font-size: 24px; }
     .lv-nota-note { margin-top: 20px !important; color: #87665d; font-size: 13px; }
 
-    /* 04. Tombol aksi */
-    .lv-nota-actions { display: flex; gap: 16px; margin-top: 22px; }
+-rw-r--r-- 1 agent agent 10050 Dec 21 14:31 /mnt/data/nota_pakaian_jadi_tombol_seragam.php
+    /* 04. Tombol aksi seragam dengan Kwitansi Lavéra */
+    .lv-nota-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 16px; margin-top: 22px; }
     .lv-nota-actions > * {
-        flex: 1;
+        flex: 1 1 0;
         min-width: 0;
-        padding: 15px 12px;
-        border: 0;
-        border-radius: 15px;
+        min-height: 54px;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 14px 20px;
+        border: 1px solid #dcb3c1;
+        border-radius: 14px;
         text-align: center;
         text-decoration: none;
-        font: 700 15px/1.5 'Lato', Arial, sans-serif;
+        font: 700 15px 'Lato', Arial, sans-serif;
+        color: #a05e77;
+        cursor: pointer;
+        transition: background .2s, transform .2s, box-shadow .2s;
     }
-    .lv-nota-download { background: #fce6ee; color: #a65d74; }
-    .lv-nota-confirm { background: linear-gradient(135deg, #e99bb2, #c78973); color: #fff; cursor: pointer; }
+    .lv-nota-actions .lv-nota-download { background: #fae6ed; }
+    .lv-nota-actions .lv-nota-confirm { background: #fff; }
+    .lv-nota-actions svg { width: 20px; height: 20px; flex-shrink: 0; }
+    .lv-nota-actions > *:hover {
+        background: #f6dce5;
+        color: #a05e77;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(160,94,119,.12);
+    }
+    .lv-nota-actions > *:focus-visible { outline: 2px solid #a05e77; outline-offset: 3px; }
     .lv-nota-disabled { background: #f1e8e5; color: #87665d; }
     .lv-nota-back { display: inline-block; margin-bottom: 18px; color: #87665d; text-decoration: none; }
+    @media (prefers-reduced-motion: reduce) {
+        .lv-nota-actions > * { transition: none; }
+        .lv-nota-actions > *:hover { transform: none; }
+    }
+    @media (max-width: 420px) {
+        .lv-nota-actions { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+        .lv-nota-actions > * { width: 100%; min-width: 0; padding: 10px 6px; font-size: 12px; gap: 5px; }
+    }
+
 
     /* 05. Responsive dan cetak */
     @media (max-width: 600px) {
@@ -114,7 +141,8 @@ $kembali = site_url('admin/pesanan_custom/detail/' . (int) $nota->id_pesanan);
         .lv-nota h1, .lv-nota h2 { font-size: 22px; }
         .lv-nota-info { grid-template-columns: 1fr; gap: 12px; }
         .lv-nota-actions { gap: 8px; }
-        .lv-nota-actions > * { font-size: 13px; }
+        .lv-nota-actions > * { font-size: 13px; padding: 12px 8px; gap: 8px; }
+        .lv-nota-actions svg { width: 17px; height: 17px; }
         .lv-nota-total strong { font-size: 19px; }
     }
     @page { size: A4; margin: 15mm; }
@@ -192,9 +220,17 @@ $kembali = site_url('admin/pesanan_custom/detail/' . (int) $nota->id_pesanan);
         <?php if ($delivery): ?><p class="lv-nota-note">Biaya ekspedisi dibayarkan langsung kepada pihak ekspedisi dan tidak termasuk total penjualan.</p><?php endif; ?>
         <p class="lv-nota-note">Terima kasih telah berbelanja di Lavéra. Nota ini merupakan dokumen akhir pesanan yang telah selesai dan lunas.</p>
     </article>
-    <div class="lv-nota-actions">
-        <a class="lv-nota-download" href="<?= html_escape(site_url('admin/pesanan_custom/download_nota/' . (int) $nota->id_pesanan)); ?>" target="_blank" rel="noopener">Download PDF</a>
-        <a class="lv-nota-confirm" href="<?= html_escape($kembali); ?>">Kembali ke Detail Pesanan</a>
+    <div class="lv-print-only-control" style="margin-top:22px;">
+        <div class="lv-nota-actions" style="display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;grid-auto-flow:column!important;gap:12px!important;width:100%!important;max-width:100%!important;margin:0!important;box-sizing:border-box;">
+        <a class="lv-nota-confirm" style="grid-column:1!important;grid-row:1!important;width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box;" href="<?= html_escape($kembali); ?>">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
+            Kembali
+        </a>
+        <a class="lv-nota-download" style="grid-column:2!important;grid-row:1!important;width:100%!important;min-width:0!important;margin:0!important;box-sizing:border-box;" href="<?= html_escape(site_url('admin/pesanan_custom/download_nota/' . (int) $nota->id_pesanan)); ?>" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+            Download PDF
+        </a>
+        </div>
     </div>
 </section>
 <?php if (!empty($auto_print)): ?>

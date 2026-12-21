@@ -81,6 +81,6 @@
         </div>
     </div>
     <div class="sidebar-bottom">
-        <img src="<?= base_url('assets/img/admin-sidebar.png'); ?>">
+        <img src="<?= base_url('assets/img/admin-sidebar.png'); ?>?v=20261221-2" width="1024" height="1536" alt="">
     </div>
 </div>

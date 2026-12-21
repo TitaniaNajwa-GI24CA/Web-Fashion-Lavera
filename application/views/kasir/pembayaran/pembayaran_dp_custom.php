@@ -161,9 +161,30 @@
 </div>
 
 <style>
-#laveraDpVerifyDialog { border:0; border-radius:16px; padding:0; width:min(540px,94vw); max-height:90vh; overflow:auto; background:#fff; color:#49383e; box-shadow:0 16px 60px #0003; }
+#laveraDpVerifyDialog {
+    position: fixed;
+    inset: 0;
+    margin: auto !important;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 16px;
+    padding: 0;
+    width: min(540px, calc(100vw - 28px));
+    max-width: calc(100vw - 28px);
+    height: fit-content;
+    max-height: calc(100vh - 28px);
+    max-height: calc(100dvh - 28px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: #fff;
+    color: #49383e;
+    box-shadow: 0 16px 60px #0003;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+#laveraDpVerifyDialog::-webkit-scrollbar { display:none; width:0; height:0; }
 #laveraDpVerifyDialog::backdrop { background:#25171f66; backdrop-filter:blur(5px); }
-#laveraDpVerifyDialog .produk-modal-box { position:relative; width:100%; max-width:none; margin:0; box-sizing:border-box; }
+#laveraDpVerifyDialog .produk-modal-box { position:relative; inset:auto; transform:none; width:100%; max-width:none; height:auto; max-height:none; overflow:visible; margin:0; box-sizing:border-box; }
 #laveraDpVerifyDialog .dp-proof { max-width:100%; max-height:200px; object-fit:contain; display:block; margin:8px auto; }
 #laveraDpVerifyDialog .dp-note { background:#faf0f3; padding:12px; border-radius:8px; font-size:13px; margin:12px 0; }
 #laveraDpVerifyDialog [hidden] { display:none !important; }

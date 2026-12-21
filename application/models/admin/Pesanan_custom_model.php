@@ -15,6 +15,7 @@ class Pesanan_custom_model extends CI_Model {
                 dp.id_pembayaran AS id_pembayaran_dp,
                 dp.kode_pembayaran, dp.jenis_pembayaran, dp.metode_pembayaran,
                 dp.jumlah_bayar, dp.status_pembayaran, dp.bukti_pembayaran,
+                dp.tanggal_invoice AS tanggal_invoice_dp,
                 dp.tanggal_verifikasi AS tanggal_verifikasi_dp,
                 pl.id_pembayaran AS id_pembayaran_pelunasan,
                 pl.status_pembayaran AS status_pembayaran_pelunasan,
@@ -205,7 +206,7 @@ class Pesanan_custom_model extends CI_Model {
 
     public function konfirmasi_pengambilan($id_pesanan)
     {
-        return $this->ubah_pemenuhan($id_pesanan, 'pickup', 'siap_diambil', 'selesai');
+        return $this->ubah_pemenuhan($id_pesanan, 'pickup', 'siap_diambil', 'dikirim');
     }
 
     private function ubah_pemenuhan($id_pesanan, $metode, $awal, $akhir, $no_resi = null)
@@ -223,7 +224,7 @@ class Pesanan_custom_model extends CI_Model {
                 return $this->gagal();
             }
             $data = array('status_pesanan' => $akhir);
-            if ($akhir === 'dikirim') {
+            if ($akhir === 'dikirim' && $metode === 'delivery') {
                 if (trim((string) $p->alamat_pengiriman) === '' || trim((string) $p->ekspedisi) === '') return $this->gagal();
                 $data['no_resi'] = $no_resi;
                 $jenis = 'pesanan_dikirim';
@@ -233,11 +234,12 @@ class Pesanan_custom_model extends CI_Model {
                 $jenis = 'pesanan_siap_diambil';
                 $judul = 'Pesanan Custom Siap Diambil';
                 $pesan = 'Pesanan '.$p->kode_pesanan.' siap diambil di toko Lavera.';
+            } elseif ($akhir === 'dikirim' && $metode === 'pickup') {
+                $jenis = 'pesanan_dikirim';
+                $judul = 'Pesanan Custom Sudah Diserahkan';
+                $pesan = 'Pesanan '.$p->kode_pesanan.' telah diserahkan di toko Lavera. Silakan konfirmasi penerimaan.';
             } else {
-                $data['tanggal_selesai'] = date('Y-m-d H:i:s');
-                $jenis = 'pesanan_selesai';
-                $judul = 'Pesanan Custom Selesai';
-                $pesan = 'Pengambilan pesanan '.$p->kode_pesanan.' telah dikonfirmasi.';
+                return $this->gagal();
             }
             if (!$this->db->where('id_pesanan', $p->id_pesanan)->where('status_pesanan', $awal)->update('tbl_pesanan', $data) ||
                 $this->db->affected_rows() !== 1 || !$this->notifikasi_customer($p, $jenis, $judul, $pesan) ||

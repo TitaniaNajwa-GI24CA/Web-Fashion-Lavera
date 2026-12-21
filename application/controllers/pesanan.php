@@ -332,7 +332,7 @@ class pesanan extends CI_Controller {
         $this->load->view('customer/riwayat_detail', $data);
     }
 
-    // KONFIRMASI PENERIMAAN PESANAN DELIVERY
+    // KONFIRMASI PENERIMAAN PESANAN DELIVERY / PICKUP
     public function konfirmasi_penerimaan()
     {
         if ($this->session->userdata('login') != TRUE ||
@@ -406,7 +406,7 @@ class pesanan extends CI_Controller {
         if (!$ok || !$this->db->trans_status()) {
             $this->db->trans_rollback();
             $this->db->db_debug = $debug;
-            $this->session->set_flashdata('error', 'Konfirmasi penerimaan gagal. Pastikan pesanan sudah dikirim dan lunas.');
+            $this->session->set_flashdata('error', 'Konfirmasi penerimaan gagal. Pastikan pesanan sudah dikirim atau diserahkan di toko, dan lunas.');
             redirect($url);
         }
 
@@ -928,7 +928,7 @@ class pesanan extends CI_Controller {
     }
 
 
-    // KONFIRMASI PENERIMAAN DELIVERY CUSTOM (CUSTOMER)
+    // KONFIRMASI PENERIMAAN DELIVERY / PICKUP CUSTOM (CUSTOMER)
     public function konfirmasi_penerimaan_custom()
     {
         if ($this->session->userdata('login') != TRUE ||
@@ -960,7 +960,7 @@ class pesanan extends CI_Controller {
                 'Terima kasih! Pesanan custom berhasil dikonfirmasi dan telah selesai.');
         } else {
             $this->session->set_flashdata('error',
-                'Konfirmasi penerimaan gagal. Pastikan pesanan delivery sudah dikirim, lunas, dan belum selesai. Jika masih gagal, hubungi Admin.');
+                'Konfirmasi penerimaan gagal. Pastikan pesanan sudah dikirim atau diserahkan di toko, lunas, dan belum selesai. Jika masih gagal, hubungi Admin.');
         }
         redirect('pesanan/detail/' . $id_pesanan);
     }

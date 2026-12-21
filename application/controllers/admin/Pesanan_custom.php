@@ -103,7 +103,7 @@ class Pesanan_custom extends CI_Controller {
 
     public function konfirmasi_pengambilan()
     {
-        $this->jalankan_pemenuhan($this->id_pesanan_post(), 'selesai');
+        $this->jalankan_pemenuhan($this->id_pesanan_post(), 'serahkan');
     }
 
     private function jalankan_pemenuhan($id, $aksi, $resi = NULL)

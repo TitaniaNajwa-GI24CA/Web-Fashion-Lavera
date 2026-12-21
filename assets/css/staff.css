@@ -31,27 +31,29 @@ body{
     box-shadow: 8px 0 30px rgba(255,190,210,.08);
 }
 
-.sidebar-bottom{
+/* Gambar dekoratif: proporsi asli, menempel di bawah sidebar. */
+.admin-sidebar > .sidebar-bottom {
     margin-top: auto;
+    flex: 0 0 auto;
+    align-self: center;
     width: calc(100% + 40px);
-    margin-left: -20px;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding-top: 10px;
+    max-width: 270px;
+    margin-left: 0;
+    display: block;
+    padding: 10px 0 0;
 }
 
-.sidebar-bottom img{
-    width: 100%;
-    height: clamp(140px, 23vh, 240px);
-    object-fit: cover;
-    object-position: center bottom;
+.admin-sidebar > .sidebar-bottom > img {
     display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: none;
+    object-fit: contain;
+    object-position: center bottom;
     opacity: .97;
-    margin-bottom: 0px;
-    filter:
-        drop-shadow(0 16px 26px rgba(255, 150, 180, .24));
+    margin: 0;
+    filter: drop-shadow(0 16px 26px rgba(255, 150, 180, .24));
 }
 
 .sidebar-logo{
@@ -1829,9 +1831,6 @@ body{
 .admin-sidebar > div:first-child {
     flex-shrink: 0;
 }
-.sidebar-bottom {
-    flex-shrink: 0;
-}
 .dashboard-chart-card, .dashboard-notification {
     min-width: 0;
 }
@@ -1841,7 +1840,7 @@ body{
 @media (max-width: 768px) {
     .admin-layout { flex-direction: column; }
     .admin-layout > .admin-sidebar { width: 100%; flex: 0 0 auto; padding: 16px; }
-    .sidebar-bottom { display: none; }
+    .admin-sidebar > .sidebar-bottom { display: none; }
     .admin-main { width: 100%; padding: 20px 16px; }
     .admin-topbar { flex-wrap: wrap; gap: 12px; }
     .dashboard-cards { grid-template-columns: minmax(0, 1fr); }

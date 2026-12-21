@@ -96,6 +96,10 @@ class Request_custom_model extends CI_Model {
                 p.id_pesanan, b.id_pembayaran AS id_pembayaran_dp,
                 b.status_pembayaran AS status_dp,
                 b.jumlah_bayar AS nominal_invoice_dp,
+                (SELECT MIN(b3.tanggal_invoice)
+                 FROM tbl_pembayaran b3
+                 WHERE b3.id_request = r.id_request
+                   AND b3.jenis_pembayaran = \'uang_muka_custom\') AS tanggal_validasi,
                 CASE WHEN r.estimasi_harga IS NULL THEN NULL
                     ELSE ROUND(r.estimasi_harga * (100 - r.diskon_custom) / 100, 2)
                 END AS total_setelah_diskon,

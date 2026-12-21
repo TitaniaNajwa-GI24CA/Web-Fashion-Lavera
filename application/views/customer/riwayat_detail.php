@@ -1,17 +1,17 @@
 <?php $this->load->view('layouts/header');
-$s = $pesanan->status_pesanan;
-$p = $pesanan->status_pembayaran ?? 'belum_bayar';
-$m = $pesanan->metode_pembayaran ?? '';
-$delivery = $pesanan->metode_pengambilan === 'delivery';
-$lunas = ($pesanan->status_pelunasan ?? '') === 'lunas' && $p === 'berhasil';
-$id = (int)$pesanan->id_pesanan;
-$can_confirm = $delivery && $s === 'dikirim' && $lunas;
-$success = $this->session->flashdata('penerimaan_success');
-$error = $this->session->flashdata('error');
-$steps = ['pending'=>'Pesanan dibuat','diproses'=>'Diproses',($delivery?'dikirim':'siap_diambil')=>($delivery?'Dikirim':'Siap diambil'),'selesai'=>'Selesai'];
-$stage = array_search($s,array_keys($steps),true);
-$labels = ['belum_bayar'=>'Belum bayar','menunggu_verifikasi'=>($m==='cash'?'Menunggu pembayaran tunai':'Menunggu verifikasi'),'ditolak'=>'Pembayaran ditolak','berhasil'=>'Pembayaran berhasil'];
-$money = function($n){return 'Rp '.number_format($n,0,',','.');};
+    $s = $pesanan->status_pesanan;
+    $p = $pesanan->status_pembayaran ?? 'belum_bayar';
+    $m = $pesanan->metode_pembayaran ?? '';
+    $delivery = $pesanan->metode_pengambilan === 'delivery';
+    $lunas = ($pesanan->status_pelunasan ?? '') === 'lunas' && $p === 'berhasil';
+    $id = (int)$pesanan->id_pesanan;
+    $can_confirm = (($delivery && $s === 'dikirim') || ($pesanan->metode_pengambilan === 'pickup' && $s === 'dikirim')) && $lunas && empty($pesanan->tanggal_selesai);
+    $success = $this->session->flashdata('penerimaan_success');
+    $error = $this->session->flashdata('error');
+    $steps = ['pending'=>'Pesanan dibuat','diproses'=>'Diproses',($delivery?'dikirim':'siap_diambil')=>($delivery?'Dikirim':(in_array($s,array('dikirim','selesai'),true)?'Sudah diserahkan':'Siap diambil')),'selesai'=>'Selesai'];
+    $stage = array_search((!$delivery && $s === 'dikirim') ? 'siap_diambil' : $s,array_keys($steps),true);
+    $labels = ['belum_bayar'=>'Belum bayar','menunggu_verifikasi'=>($m==='cash'?'Menunggu pembayaran tunai':'Menunggu verifikasi'),'ditolak'=>'Pembayaran ditolak','berhasil'=>'Pembayaran berhasil'];
+    $money = function($n){return 'Rp '.number_format($n,0,',','.');};
 ?>
 <style>
 @import url("https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@400;500;600;700&display=swap");
@@ -945,7 +945,6 @@ html body:has(dialog#lv-receive-dialog[open]) {
 }
 
 
-/* Tombol nota penjualan: selebar kedua tombol dokumen. */
 .lv-order .lv-nota-btn {
     display: flex;
     width: 100%;
@@ -1000,7 +999,7 @@ html body:has(dialog#lv-receive-dialog[open]) {
         <section class="lv-card">
             <div class="lv-line">
                 <strong class="lv-status">
-                    <?= html_escape($s==='pending'?($lunas?'Menunggu diproses':($labels[$p]??$p)):ucfirst(str_replace('_',' ',$s))) ?>
+                    <?= html_escape($s==='pending'?($lunas?'Menunggu diproses':($labels[$p]??$p)):(!$delivery && $s === 'dikirim' ? 'Sudah diserahkan' : ucfirst(str_replace('_',' ',$s)))) ?>
                 </strong>
                 <span class="lv-muted">
                     <?= $delivery?'Delivery':'Pickup' ?>
@@ -1019,13 +1018,13 @@ html body:has(dialog#lv-receive-dialog[open]) {
                 </div>
             <?php endif; ?>
             <p class="lv-muted">
-                <?= $s==='selesai'?'Pesanan telah selesai.':($s==='dikirim'?'Paket telah diserahkan kepada ekspedisi.':($s==='siap_diambil'?'Pesanan siap diambil di toko.':($s==='diproses'?'Pesanan sedang disiapkan.':($s==='pending'?($lunas?'Pembayaran berhasil, menunggu admin memproses pesanan.':'Pantau status pembayaran melalui invoice.'):'Status pesanan diperbarui oleh admin.')))) ?>
+                <?= (!$delivery && $s==='dikirim')?'Pesanan sudah diserahkan di toko. Silakan konfirmasi penerimaan.':($s==='selesai'?'Pesanan telah selesai.':($s==='dikirim'?'Paket telah diserahkan kepada ekspedisi.':($s==='siap_diambil'?'Pesanan siap diambil di toko.':($s==='diproses'?'Pesanan sedang disiapkan.':($s==='pending'?($lunas?'Pembayaran berhasil, menunggu admin memproses pesanan.':'Pantau status pembayaran melalui invoice.'):'Status pesanan diperbarui oleh admin.'))))) ?>
             </p>
             <?php if($can_confirm): ?>
                 <div class="lv-receive">
                     <div>
                         <strong>
-                            Sudah menerima paketmu?
+                            Sudah menerima pesananmu?
                         </strong>
                         <p class="lv-muted">
                             Konfirmasi setelah barang benar-benar diterima.

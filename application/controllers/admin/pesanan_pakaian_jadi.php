@@ -45,22 +45,13 @@ class Pesanan_pakaian_jadi extends CI_Controller {
         $messages = [
             'diproses' => ['pesanan_diproses', 'Pesanan Diproses', 'sedang diproses.'],
             'siap_diambil' => ['pesanan_siap_diambil', 'Pesanan Siap Diambil', 'siap diambil di toko.'],
-            'dikirim' => ['pesanan_dikirim', 'Pesanan Dikirim', 'telah dikirim.'],
-            'selesai' => ['pesanan_selesai', 'Pesanan Selesai', 'telah diambil dan selesai. Ketuk notifikasi ini untuk melihat nota penjualan.']
+            'dikirim' => ['pesanan_dikirim', 'Pesanan Dikirim', 'telah dikirim.']
         ];
         if (!isset($messages[$status])) {
             $this->kembali(false, 'Perubahan status tidak diizinkan.');
             return;
         }
         $update = ['status_pesanan' => $status];
-        if ($status === 'dikirim') {
-            if (!is_string($resi) || trim($resi) === '' || strlen(trim($resi)) > 100) {
-                $this->kembali(false, 'Nomor resi wajib diisi, maksimal 100 karakter.');
-                return;
-            }
-            $update['no_resi'] = trim($resi);
-        }
-
         $this->db->trans_begin();
         $locked = $this->db->query(
             'SELECT id_pesanan FROM tbl_pesanan WHERE id_pesanan = ? AND tipe_pesanan = ? FOR UPDATE',
@@ -72,16 +63,27 @@ class Pesanan_pakaian_jadi extends CI_Controller {
             return;
         }
         $pesanan = $this->pesanan_pakaian_jadi_model->get_detail($id);
-        // Penyelesaian delivery merupakan hak customer, bukan admin.
-        if ($pesanan && $status === 'selesai' && $pesanan->metode_pengambilan !== 'pickup') {
-            $this->db->trans_rollback();
-            $this->kembali(false, 'Pesanan delivery hanya dapat diselesaikan melalui konfirmasi penerimaan oleh customer.');
-            return;
-        }
-        if ($pesanan && $status === 'selesai' && $pesanan->status_pesanan !== 'siap_diambil') {
-            $this->db->trans_rollback();
-            $this->kembali(false, 'Pesanan pickup harus berstatus Siap Diambil sebelum diselesaikan.');
-            return;
+        // Kedua metode memakai status existing dikirim; metode membedakan maknanya.
+        $penyerahan = $pesanan && $status === 'dikirim' && $pesanan->metode_pengambilan === 'pickup';
+        if ($pesanan && $status === 'dikirim') {
+            if ($penyerahan) {
+                if ($pesanan->status_pesanan !== 'siap_diambil') {
+                    $this->db->trans_rollback();
+                    $this->kembali(false, 'Pesanan pickup harus Siap Diambil sebelum diserahkan.');
+                    return;
+                }
+            } elseif ($pesanan->metode_pengambilan === 'delivery') {
+                if (!is_string($resi) || trim($resi) === '' || strlen(trim($resi)) > 100) {
+                    $this->db->trans_rollback();
+                    $this->kembali(false, 'Nomor resi wajib diisi, maksimal 100 karakter.');
+                    return;
+                }
+                $update['no_resi'] = trim($resi);
+            } else {
+                $this->db->trans_rollback();
+                $this->kembali(false, 'Metode pengambilan tidak valid.');
+                return;
+            }
         }
         if (!$pesanan || !$pesanan->id_user ||
             !$this->pesanan_pakaian_jadi_model->update_status($id, $update)) {
@@ -91,6 +93,10 @@ class Pesanan_pakaian_jadi extends CI_Controller {
         }
 
         list($jenis, $judul, $pesan) = $messages[$status];
+        if ($penyerahan) {
+            $judul = 'Pesanan Sudah Diserahkan';
+            $pesan = 'telah diserahkan di toko. Silakan konfirmasi penerimaan untuk menyelesaikan pesanan.';
+        }
         $ok = $this->db->insert('tbl_notifikasi', [
             'id_user' => $pesanan->id_user,
             'id_pesanan' => $id,
@@ -111,8 +117,8 @@ class Pesanan_pakaian_jadi extends CI_Controller {
             $this->kembali(false, 'Pembaruan pesanan gagal disimpan.');
             return;
         }
-        $this->kembali(true, $status === 'selesai'
-            ? 'Pengambilan pesanan berhasil dikonfirmasi. Nota penjualan tersedia.'
+        $this->kembali(true, $penyerahan
+            ? 'Penyerahan berhasil dicatat. Menunggu konfirmasi penerimaan Customer.'
             : 'Status pesanan berhasil diperbarui.');
     }
 

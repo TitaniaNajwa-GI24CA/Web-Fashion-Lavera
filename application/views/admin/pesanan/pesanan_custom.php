@@ -35,7 +35,7 @@
             <option value="diproses">Diproses</option>
             <option value="diproduksi">Diproduksi</option>
             <option value="siap_diambil">Siap Diambil</option>
-            <option value="dikirim">Dikirim</option>
+            <option value="dikirim">Dikirim / Sudah Diserahkan</option>
             <option value="selesai">Selesai</option>
             <option value="dibatalkan">Dibatalkan</option>
         </select>
@@ -76,7 +76,7 @@
                             $can_nota = $p->status_pesanan === 'selesai' && $lunas && $dp_ok && $ada_tagihan &&
                                 $p->status_pembayaran_pelunasan === 'berhasil' && !empty($p->tanggal_selesai) &&
                                 round((float) $p->total_terbayar, 2) === round((float) $p->total_bayar, 2);
-                            $label = ucwords(str_replace('_', ' ', $p->status_pesanan));
+                            $label = $p->metode_pengambilan === 'pickup' && $p->status_pesanan === 'dikirim' ? 'Sudah Diserahkan' : ucwords(str_replace('_', ' ', $p->status_pesanan));
                             if ($p->status_pesanan === 'diproses' && $ada_tagihan) {
                                 $label = $lunas ? 'Lunas - Menunggu Pengambilan/Pengiriman' :
                                     ($p->status_pembayaran_pelunasan === 'menunggu_verifikasi' ? 'Menunggu Verifikasi Kasir' : 'Menunggu Pelunasan');
@@ -148,43 +148,46 @@
                             </td>
 
                             <td>
-                                <div class="produk-action">
-                                    <a href="<?= base_url('admin/detail-pesanan-custom/'.$p->id_pesanan); ?>" class="view-btn">
-                                        <i class="fa-solid fa-eye"></i>
+                                <div class="produk-action lv-custom-actions">
+                                    <a href="<?= base_url('admin/detail-pesanan-custom/'.$p->id_pesanan); ?>" class="lv-custom-btn lv-custom-secondary">
+                                        <i class="fa-solid fa-eye" aria-hidden="true"></i> Detail
                                     </a>
 
                                     <?php if ($can_nota): ?>
-                                        <a href="<?= html_escape(site_url('admin/pesanan_custom/lihat_nota/'.(int) $p->id_pesanan)); ?>" class="view-btn" target="_blank" rel="noopener" title="Lihat Nota Penjualan" aria-label="Lihat Nota Penjualan">
-                                            <i class="fa-solid fa-file-invoice"></i>
+                                        <a href="<?= html_escape(site_url('admin/pesanan_custom/lihat_nota/'.(int) $p->id_pesanan)); ?>" class="lv-custom-btn lv-custom-secondary" target="_blank" rel="noopener" title="Lihat Nota Penjualan" aria-label="Lihat Nota Penjualan">
+                                            <i class="fa-solid fa-file-invoice" aria-hidden="true"></i> Nota
                                         </a>
                                     <?php endif; ?>
 
+                                    <?php if ($p->status_pesanan === 'dikirim' && $p->metode_pengambilan === 'pickup'): ?>
+                                        <small>Menunggu konfirmasi penerimaan Customer.</small>
+                                    <?php endif; ?>
                                     <?php if ($mulai || $selesaikan): ?>
                                         <form method="post" action="<?= site_url('admin/pesanan_custom/'.($mulai ? 'mulai_produksi' : 'selesaikan_produksi')); ?>" onsubmit="return confirm(this.dataset.confirm);" data-confirm="<?= $mulai ? 'Mulai produksi pesanan ini?' : 'Selesaikan produksi dan terbitkan tagihan pelunasan?' ?>">
                                             <input type="hidden" name="id_pesanan" value="<?= (int) $p->id_pesanan; ?>">
                                             <?php if ($this->config->item('csrf_protection')): ?>
                                                 <input type="hidden" name="<?= html_escape($this->security->get_csrf_token_name()); ?>" value="<?= html_escape($this->security->get_csrf_hash()); ?>">
                                             <?php endif; ?>
-                                            <button type="submit" class="produk-submit-btn" style="white-space:normal;width:auto;padding:8px 12px;">
-                                                <?= $mulai ? 'Mulai Produksi' : 'Selesaikan Produksi'; ?>
+                                            <button type="submit" class="lv-custom-btn lv-custom-primary">
+                                                <i class="fa-solid <?= $mulai ? 'fa-play' : 'fa-check'; ?>" aria-hidden="true"></i> <?= $mulai ? 'Mulai Produksi' : 'Selesai Produksi'; ?>
                                             </button>
                                         </form>
                                     <?php endif; ?>
                                     <?php if ($kirim): ?>
-                                        <button type="button" class="produk-submit-btn open-custom-resi-modal" style="white-space:normal;width:auto;padding:8px 12px;"
+                                        <button type="button" class="lv-custom-btn lv-custom-primary open-custom-resi-modal"
                                             data-id="<?= (int) $p->id_pesanan; ?>"
                                             data-kode="<?= html_escape($p->kode_pesanan); ?>"
                                             data-ekspedisi="<?= html_escape($p->ekspedisi); ?>">
-                                            Kirim Pesanan
+                                            <i class="fa-solid fa-truck" aria-hidden="true"></i> Kirim Pesanan
                                         </button>
                                     <?php elseif ($pickup || $ambil): ?>
-                                        <form method="post" action="<?= site_url('admin/pesanan_custom/'.($pickup ? 'siap_diambil' : 'konfirmasi_pengambilan')); ?>" onsubmit="return confirm(this.dataset.confirm);" data-confirm="<?= $pickup ? 'Pesanan sudah siap diambil?' : 'Pastikan customer telah mengambil pesanan. Konfirmasi pengambilan?' ?>">
+                                        <form method="post" action="<?= site_url('admin/pesanan_custom/'.($pickup ? 'siap_diambil' : 'konfirmasi_pengambilan')); ?>" onsubmit="return confirm(this.dataset.confirm);" data-confirm="<?= $pickup ? 'Pesanan sudah siap diambil?' : 'Pastikan customer telah mengambil pesanan. Konfirmasi penyerahan?' ?>">
                                             <input type="hidden" name="id_pesanan" value="<?= (int) $p->id_pesanan; ?>">
                                             <?php if ($this->config->item('csrf_protection')): ?>
                                                 <input type="hidden" name="<?= html_escape($this->security->get_csrf_token_name()); ?>" value="<?= html_escape($this->security->get_csrf_hash()); ?>">
                                             <?php endif; ?>
-                                            <button type="submit" class="produk-submit-btn" style="white-space:normal;width:auto;padding:8px 12px;">
-                                                <?= $pickup ? 'Siap Diambil' : 'Konfirmasi Pengambilan'; ?>
+                                            <button type="submit" class="lv-custom-btn lv-custom-primary">
+                                                <i class="fa-solid <?= $pickup ? 'fa-box' : 'fa-check'; ?>" aria-hidden="true"></i> <?= $pickup ? 'Siap Diambil' : 'Konfirmasi Penyerahan'; ?>
                                             </button>
                                         </form>
                                     <?php endif; ?>
@@ -264,3 +267,93 @@
     });
 })();
 </script>
+
+<style>
+.lv-custom-actions, .lv-custom-footer * { box-sizing: border-box; }
+.lv-custom-actions.produk-action {
+    display:flex !important;
+    flex-direction:column;
+    align-items:stretch !important;
+    justify-content:center;
+    gap:7px;
+    min-width:155px;
+    width:100%;
+}
+.lv-custom-actions form, .lv-custom-footer form { margin:0 !important; padding:0; }
+.lv-custom-actions form { width:100%; }
+.lv-custom-actions .lv-custom-btn, .lv-custom-footer .lv-custom-btn {
+    display:inline-flex !important;
+    align-items:center;
+    justify-content:center;
+    font:inherit;
+    font-size:13px;
+    font-weight:600;
+    line-height:1.35;
+    text-align:center;
+    text-decoration:none;
+    white-space:normal;
+    gap:8px;
+    min-height:38px;
+    padding:8px 12px;
+    border-radius:9px;
+    cursor:pointer;
+    box-sizing:border-box;
+}
+.lv-custom-actions .lv-custom-btn { width:100%; }
+.lv-custom-btn i { flex:0 0 auto; }
+.lv-custom-actions .lv-custom-primary, .lv-custom-footer .lv-custom-primary {
+    background:#a65b78;
+    color:#fff;
+    border:1px solid #a65b78;
+}
+.lv-custom-actions .lv-custom-primary:hover, .lv-custom-footer .lv-custom-primary:hover { background:#88455f; border-color:#88455f; }
+.lv-custom-actions .lv-custom-secondary, .lv-custom-footer .lv-custom-secondary {
+    background:#fff;
+    color:#99546e;
+    border:1px solid #e6c7d2;
+}
+.lv-custom-actions .lv-custom-secondary:hover, .lv-custom-footer .lv-custom-secondary:hover { background:#f9edf1; }
+.lv-custom-footer.detail-action-bottom {
+    display:flex !important;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-top:20px;
+}
+.lv-custom-footer .lv-custom-btn { min-height:42px; min-width:150px; padding:10px 20px; }
+.lv-custom-footer .lv-custom-wait {
+    color:#8a6573;
+    font-size:13px;
+    text-align:right;
+}
+#customResiModal.active {
+    position:fixed !important;
+    inset:0 !important;
+    display:flex !important;
+    align-items:center !important;
+    justify-content:center !important;
+    padding:14px;
+    box-sizing:border-box;
+    overflow:hidden;
+}
+#customResiModal .produk-modal-box {
+    position:relative;
+    inset:auto;
+    transform:none;
+    margin:0;
+    width:min(540px, 100%);
+    max-width:100%;
+    max-height:calc(100vh - 28px);
+    max-height:calc(100dvh - 28px);
+    overflow-y:auto;
+    box-sizing:border-box;
+    scrollbar-width:none;
+}
+#customResiModal .produk-modal-box::-webkit-scrollbar { display:none; width:0; }
+@media (max-width:600px) {
+    .lv-custom-footer.detail-action-bottom { flex-direction:column; align-items:stretch; }
+    .lv-custom-footer form, .lv-custom-footer .lv-custom-btn { width:100%; }
+    .lv-custom-footer .lv-custom-wait { text-align:center; }
+}
+</style>
